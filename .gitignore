@@ -1,0 +1,53 @@
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+.magma_login.json
+.magma_token
+*.token
+
+# ===== Go (backend) =====
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+backend/bin/
+backend/tmp/
+coverage.out
+go.work
+go.work.sum
+
+# ===== Node / React (frontend) =====
+node_modules/
+dist/
+build/
+.vite/
+*.local
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.eslintcache
+
+# ===== File upload (laporan jalan rusak, dll.) =====
+uploads/
+backend/uploads/
+
+# ===== Log & data lokal =====
+*.log
+logs/
+*.sql.bak
+*.dump
+*.sqlite
+
+# ===== Editor & OS =====
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini
