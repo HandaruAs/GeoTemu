@@ -12,6 +12,7 @@ import (
 	"geotemu/backend/internal/config"
 	"geotemu/backend/internal/database"
 	"geotemu/backend/internal/platform"
+	"geotemu/backend/internal/posko"
 	"geotemu/backend/internal/user"
 )
 
@@ -71,6 +72,8 @@ func main() {
 		log.Fatalf("user service: %v", err)
 	}
 	user.NewHandler(userSvc).Routes(api, tokens)
+
+	posko.NewHandler(posko.NewService(posko.NewRepository(db))).Routes(api, tokens)
 
 	log.Printf("server jalan di :%s (%s)", cfg.Port, cfg.AppEnv)
 	if err := r.Run(":" + cfg.Port); err != nil {
