@@ -11,6 +11,7 @@ import (
 
 	"geotemu/backend/internal/config"
 	"geotemu/backend/internal/database"
+	"geotemu/backend/internal/platform"
 )
 
 func main() {
@@ -29,6 +30,13 @@ func main() {
 	}
 
 	r := gin.Default()
+
+	// Hanya percaya header proxy dari mesin sendiri (Caddy di VPS yang sama).
+	// Tanpa ini, X-Forwarded-For bisa dipalsukan untuk menghindari rate limit.
+	if err := r.SetTrustedProxies([]string{"127.0.0.1", "::1"}); err != nil {
+		log.Fatalf("trusted proxies: %v", err)
+	}
+
 	r.Use(cors.New(cors.Config{
 		AllowOrigins:     strings.Split(cfg.CORSOrigin, ","),
 		AllowMethods:     []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
@@ -37,7 +45,11 @@ func main() {
 		MaxAge:           12 * time.Hour,
 	}))
 
-	r.GET("/api/health", func(c *gin.Context) {
+	// Semua rute API kena batas umum per IP: 20 permintaan/detik, lonjakan 40.
+	// Rute login nanti diberi limiter tambahan yang jauh lebih ketat.
+	api := r.Group("/api", platform.RateLimit(20, 40))
+
+	api.GET("/health", func(c *gin.Context) {
 		sqlDB, err := db.DB()
 		if err != nil || sqlDB.Ping() != nil {
 			c.JSON(http.StatusServiceUnavailable, gin.H{"status": "error", "database": "down"})
