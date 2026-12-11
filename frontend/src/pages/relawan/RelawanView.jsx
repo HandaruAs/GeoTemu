@@ -29,9 +29,14 @@ export default function RelawanView({
   onUpdateTugasStatus,
   selectedCoords,
   onSubmitLaporan,
+  onSubmitRegistration,
+  registrationLink,
+  areaId,
   mapSlot,
 }) {
-  const [authTab, setAuthTab] = useState("login"); // "login" | "daftar"
+  const [authTab, setAuthTab] = useState(
+    new URLSearchParams(window.location.search).get("daftar") === "relawan" ? "daftar" : "login"
+  ); // "login" | "daftar"
   const [loginForm, setLoginForm] = useState({
     email: AKUN_RELAWAN_TERDAFTAR[0].email,
     pin: "1234",
@@ -81,6 +86,7 @@ export default function RelawanView({
 
   function handleDaftarSubmit(e) {
     e.preventDefault();
+    onSubmitRegistration?.({ ...daftarForm, areaId });
     setDaftarPesan(
       `Pendaftaran atas nama ${daftarForm.nama || "Relawan"} (${daftarForm.kodePosko}) telah dikirim dan menunggu persetujuan Koordinator Posko.`
     );
@@ -143,6 +149,9 @@ export default function RelawanView({
       catatan: laporan.catatan,
       namaFile: laporan.file?.name || null,
       statusVerifikasi: "Menunggu Verifikasi Koordinator",
+      areaId,
+      lat: selectedCoords?.lat,
+      lng: selectedCoords?.lng,
     });
 
     setLaporan({
@@ -331,6 +340,9 @@ export default function RelawanView({
                       {daftarPesan}
                     </p>
                   )}
+              {registrationLink && authTab === "daftar" && (
+                <p className="rounded-xl border border-sky-200 bg-sky-50 p-3 text-xs text-sky-900">Tautan pendaftaran aktif: <a className="break-all underline" href={registrationLink}>{registrationLink}</a></p>
+              )}
 
                   <p className="text-center text-xs text-slate-500">
                     Sudah terdaftar?{" "}

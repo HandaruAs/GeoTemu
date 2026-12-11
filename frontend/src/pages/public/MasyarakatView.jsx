@@ -103,6 +103,7 @@ export default function MasyarakatView({
                   {posko.lokasi}
                 </p>
                 <p className="mt-1 text-xs text-slate-500">Kontak: {posko.kontak}</p>
+                {posko.stok && <p className="mt-1 text-xs text-slate-600">Stok bantuan: {posko.stok}</p>}
               </div>
             ))}
           </div>
