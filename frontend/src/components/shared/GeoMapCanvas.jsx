@@ -2,6 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 
+function escapeHTML(value = "") {
+  return String(value).replace(/[&<>"']/g, (char) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  })[char]);
+}
+
 function createFallbackGridLayer() {
   const GridFallback = L.GridLayer.extend({
     createTile: function (coords) {
@@ -33,6 +39,8 @@ export default function GeoMapCanvas({
   wilayah,
   poskoList = [],
   jalanRusakList = [],
+  routeCoords = [],
+  targetCoords = null,
   selectedCoords,
   onSelectCoords,
   allowPick = false,
@@ -154,7 +162,7 @@ export default function GeoMapCanvas({
         fillOpacity: 0.95,
       })
         .bindPopup(
-          `<strong>${posko.nama}</strong><br/>Status Posko: <b>${posko.status}</b><br/>${posko.lokasi}`
+          `<strong>${escapeHTML(posko.nama)}</strong><br/>Status Posko: <b>${escapeHTML(posko.status)}</b><br/>${escapeHTML(posko.lokasi)}`
         )
         .addTo(group);
 
@@ -164,7 +172,7 @@ export default function GeoMapCanvas({
           weight: 4,
           opacity: 0.85,
         })
-          .bindPopup(`Jalur aman menuju ${posko.nama}`)
+          .bindPopup(`Jalur aman menuju ${escapeHTML(posko.nama)}`)
           .addTo(group);
       }
     });
@@ -180,7 +188,7 @@ export default function GeoMapCanvas({
         fillOpacity: 0.95,
       })
         .bindPopup(
-          `<strong>${jr.lokasi}</strong><br/>Kondisi: <b>${jr.statusPerbaikan}</b> (${jr.tingkat})<br/>${jr.catatan}`
+          `<strong>${escapeHTML(jr.lokasi)}</strong><br/>Kondisi: <b>${escapeHTML(jr.statusPerbaikan)}</b> (${escapeHTML(jr.tingkat)})<br/>${escapeHTML(jr.catatan)}`
         )
         .addTo(group);
     });
@@ -198,7 +206,30 @@ export default function GeoMapCanvas({
         )
         .addTo(group);
     }
-  }, [poskoList, jalanRusakList, selectedCoords]);
+
+    if (routeCoords.length > 1) {
+      L.polyline(routeCoords, {
+        color: "#2563eb",
+        weight: 5,
+        opacity: 0.9,
+        dashArray: "10 8",
+      })
+        .bindPopup("Jalur akses yang ditandai Koordinator")
+        .addTo(group);
+    }
+
+    if (targetCoords?.lat && targetCoords?.lng) {
+      L.circleMarker([targetCoords.lat, targetCoords.lng], {
+        radius: 10,
+        color: "#ffffff",
+        weight: 3,
+        fillColor: "#2563eb",
+        fillOpacity: 0.95,
+      })
+        .bindPopup("Titik sasaran bantuan")
+        .addTo(group);
+    }
+  }, [poskoList, jalanRusakList, selectedCoords, routeCoords, targetCoords]);
 
   function handleResetCenter() {
     const map = mapInstanceRef.current;
