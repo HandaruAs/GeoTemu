@@ -12,6 +12,7 @@ import (
 	"geotemu/backend/internal/config"
 	"geotemu/backend/internal/database"
 	"geotemu/backend/internal/platform"
+	"geotemu/backend/internal/user"
 )
 
 func main() {
@@ -46,8 +47,13 @@ func main() {
 	}))
 
 	// Semua rute API kena batas umum per IP: 20 permintaan/detik, lonjakan 40.
-	// Rute login nanti diberi limiter tambahan yang jauh lebih ketat.
+	// Rute login/register punya limiter tambahan yang jauh lebih ketat (lihat user.Handler.Routes).
 	api := r.Group("/api", platform.RateLimit(20, 40))
+
+	tokens, err := platform.NewTokenManager(cfg.JWTSecret, time.Duration(cfg.JWTExpiresHours)*time.Hour)
+	if err != nil {
+		log.Fatalf("token: %v", err)
+	}
 
 	api.GET("/health", func(c *gin.Context) {
 		sqlDB, err := db.DB()
@@ -57,6 +63,14 @@ func main() {
 		}
 		c.JSON(http.StatusOK, gin.H{"status": "ok", "database": "up"})
 	})
+
+	userSvc, err := user.NewService(user.NewRepository(db), tokens, user.Options{
+		InviteCode: cfg.CoordinatorInviteCode,
+	})
+	if err != nil {
+		log.Fatalf("user service: %v", err)
+	}
+	user.NewHandler(userSvc).Routes(api, tokens)
 
 	log.Printf("server jalan di :%s (%s)", cfg.Port, cfg.AppEnv)
 	if err := r.Run(":" + cfg.Port); err != nil {
