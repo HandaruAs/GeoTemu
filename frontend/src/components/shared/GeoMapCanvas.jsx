@@ -5,6 +5,7 @@ import "./GeoMapCanvas.css";
 import { magmaRunout, magmaRunoutCenters } from "../../data/magmaRunout";
 import semeruApgMlV2 from "../../data/semeruApgMlV2.json";
 import volcanoIconUrl from "../../assets/volcano-marker.svg";
+import HazardSelect from "./HazardSelect";
 
 const volcanoIcon = L.icon({
   iconUrl: volcanoIconUrl,
@@ -106,7 +107,10 @@ function MapDetailPanel({ panel, children }) {
           {panel.subtitle && <p>{panel.subtitle}</p>}
         </div>
         <button type="button" className="geotemu-icon-button" aria-label="Tutup panel peta" onClick={panel.onClose}>
-          <span aria-hidden="true">×</span>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
+            strokeWidth="2.5" strokeLinecap="round" aria-hidden="true">
+            <path d="M6 6l12 12M18 6L6 18" />
+          </svg>
         </button>
       </div>
       <div className="geotemu-map-panel-body">
@@ -584,13 +588,15 @@ export default function GeoMapCanvas({
                   </p>
                 )}
                 <div className="geotemu-map-card geotemu-map-layers">
-                  <label className="geotemu-map-field">
-                    <span>Lapisan bahaya erupsi</span>
-                    <select value={selectedHazard?.name ?? ""} onChange={(event) => setHazardFilter(event.target.value)}>
-                      <option value="">Semua bahaya</option>
-                      {ERUPTION_HAZARDS.map(({ name }) => <option key={name}>{name}</option>)}
-                    </select>
-                  </label>
+                  <HazardSelect
+                    label="Lapisan bahaya erupsi"
+                    value={selectedHazard?.name ?? ""}
+                    onChange={setHazardFilter}
+                    options={[
+                      { value: "", label: "Semua bahaya" },
+                      ...ERUPTION_HAZARDS.map(({ name }) => ({ value: name, label: name })),
+                    ]}
+                  />
                   {showScenario && (
                     <div className="geotemu-map-scenario">
                       <label htmlFor={scenarioControlId}>Skenario awan panas</label>

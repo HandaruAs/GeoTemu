@@ -12,7 +12,10 @@ export default function MagmaBanner({ magma, notice, fase, compact = false }) {
     <section aria-label="Informasi MAGMA" className={compact ? "geotemu-map-card geotemu-map-bulletin" : "rounded-2xl border border-amber-200/90 bg-white/95 p-4 shadow-2xs"}>
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="rounded-lg bg-red-600 px-3 py-1 text-xs font-bold text-white">
+          <span className={magma.kind
+            ? "rounded-lg bg-red-600 px-3 py-1 text-xs font-bold text-white"
+            : "inline-flex items-center gap-2 rounded-full border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-900"}>
+            {!magma.kind && <span className="h-2 w-2 rounded-full bg-amber-500" aria-hidden="true" />}
             {magma.status}
           </span>
           <span className="text-xs font-bold text-slate-800">

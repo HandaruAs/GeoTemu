@@ -1,6 +1,17 @@
 import { useEffect, useId, useRef, useState } from "react";
 import "./GeoMapWorkspace.css";
 
+function UserIcon() {
+  return (
+    <svg className="geotemu-nav-user-icon" viewBox="0 0 24 24" width="18" height="18"
+      fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"
+      strokeLinejoin="round" aria-hidden="true" focusable="false">
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4 21a8 8 0 0 1 16 0" />
+    </svg>
+  );
+}
+
 export default function HeaderBar({
   wilayahList, selectedArea, setSelectedArea, role, setRole,
   loggedInRelawan, loggedInKoordinator, onLogoutRole,
@@ -66,8 +77,8 @@ export default function HeaderBar({
       }}>
         <button ref={menuButton} type="button" className="geotemu-nav-login" aria-expanded={openMenu}
           aria-controls={menuId} onClick={() => setOpenMenu((value) => !value)}>
+          <UserIcon />
           {role === "relawan" ? "Relawan" : role === "koordinator" ? "Koordinator" : "Masuk Petugas"}
-          <span aria-hidden="true">⌄</span>
         </button>
         <div id={menuId} className="geotemu-nav-menu geotemu-glass" hidden={!openMenu}>
           {session?.nama && <p className="geotemu-nav-session">{session.nama}</p>}

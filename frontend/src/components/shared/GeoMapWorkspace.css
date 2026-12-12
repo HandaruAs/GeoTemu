@@ -345,3 +345,14 @@
   .geotemu-map-panel, .geotemu-nav-menu:not([hidden]) { animation: none; }
   :is(.geotemu-nav, .geotemu-map-tools, .geotemu-map-panel) button:active { scale: 1; }
 }
+
+.geotemu-nav-login {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.geotemu-nav-user-icon {
+  flex-shrink: 0;
+}

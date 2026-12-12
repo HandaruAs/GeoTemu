@@ -1,3 +1,100 @@
 .leaflet-overlay-pane .geotemu-hazard-ring {
   filter: drop-shadow(0 0 1px white) drop-shadow(0 0 2px white);
 }
+
+.geotemu-map-layers .geotemu-map-field select,
+.geotemu-map-layers .geotemu-map-scenario select {
+  -webkit-appearance: none;
+  appearance: none;
+  padding-right: 44px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23334155' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 16px center;
+  background-size: 16px;
+  cursor: pointer;
+}
+
+.geotemu-map-panel-heading .geotemu-icon-button {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 12px;
+}
+
+.hazard-select-label { display: block; margin-bottom: 8px; font-weight: 700; }
+
+.hazard-select .hazard-select-trigger,
+.hazard-select-list button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+}
+
+.hazard-select .hazard-select-trigger {
+  padding: 12px 16px;
+  border: 1px solid #d6b4bd;
+  border-radius: 12px;
+  background: #fff;
+  font-weight: 700;
+}
+
+.hazard-select-trigger[aria-expanded="true"] { border-color: #86152f; }
+.hazard-select-trigger[aria-expanded="true"] svg { transform: rotate(180deg); }
+
+.hazard-select-list {
+  margin: 8px 0 0;
+  padding: 6px;
+  list-style: none;
+  border: 1px solid #ead5da;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 10px 24px rgb(60 10 25 / 12%);
+}
+
+.hazard-select-list button {
+  padding: 9px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+}
+
+.hazard-select-list button:hover { background: #f8edf0; }
+.hazard-select-list button[aria-pressed="true"] {
+  background: #86152f;
+  color: #fff;
+  font-weight: 700;
+}
+
+.geotemu-map-disclosure summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  list-style: none;
+  cursor: pointer;
+}
+
+.geotemu-map-disclosure summary::-webkit-details-marker { display: none; }
+
+.geotemu-map-disclosure summary::after {
+  content: "";
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  margin-right: 4px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(45deg);
+  transition: transform 0.2s ease;
+}
+
+.geotemu-map-disclosure[open] > summary::after {
+  transform: rotate(225deg);
+}
