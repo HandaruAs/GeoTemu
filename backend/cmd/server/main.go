@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"log"
 	"net/http"
 	"strings"
@@ -9,8 +10,10 @@ import (
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
 
+	"geotemu/backend/internal/access"
 	"geotemu/backend/internal/config"
 	"geotemu/backend/internal/database"
+	"geotemu/backend/internal/magma"
 	"geotemu/backend/internal/platform"
 	"geotemu/backend/internal/posko"
 	"geotemu/backend/internal/user"
@@ -76,6 +79,24 @@ func main() {
 
 	posko.NewHandler(posko.NewService(posko.NewRepository(db))).Routes(api, tokens)
 	volunteer.NewHandler(volunteer.NewService(volunteer.NewRepository(db), volunteer.Options{})).Routes(api, tokens)
+	access.NewHandler(access.NewService(access.NewRepository(db))).Routes(api, tokens)
+
+	magmaClient, err := magma.NewHTTPClient(magma.ClientConfig{
+		BaseURL:   cfg.MagmaBaseURL,
+		Token:     cfg.MagmaToken,
+		TokenFile: cfg.MagmaTokenFile,
+		IPv4Only:  cfg.MagmaIPv4Only,
+	})
+	if err != nil {
+		log.Fatalf("magma: %v", err)
+	}
+	magmaSvc := magma.NewService(magmaClient, magma.LoadAreas(context.Background(), db), magma.Options{
+		Interval:   cfg.MagmaRefresh,
+		StaleAfter: cfg.MagmaStaleAfter,
+		Pause:      3 * time.Second, // jeda antar permintaan dalam satu putaran
+	})
+	go magmaSvc.Run(context.Background())
+	magma.NewHandler(magmaSvc).Routes(api)
 
 	log.Printf("server jalan di :%s (%s)", cfg.Port, cfg.AppEnv)
 	if err := r.Run(":" + cfg.Port); err != nil {
