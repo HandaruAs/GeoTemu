@@ -1,3 +1,4 @@
+# ===== Rahasia =====
 .env
 .env.*
 !.env.example
@@ -6,6 +7,9 @@
 .magma_login.json
 .magma_token
 *.token
+
+# ===== Data MAGMA hasil snapshot (belum tentu boleh dibagikan) =====
+backend/data/
 
 # ===== Go (backend) =====
 *.exe
@@ -40,6 +44,7 @@ backend/uploads/
 # ===== Log & data lokal =====
 *.log
 logs/
+*.tmp
 *.sql.bak
 *.dump
 *.sqlite
