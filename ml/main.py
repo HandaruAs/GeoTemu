@@ -12,6 +12,8 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
+from hazard_api import router as hazard_router
+
 
 class Features(BaseModel):
     distance_km: float = Field(gt=0, allow_inf_nan=False)
@@ -62,6 +64,7 @@ async def lifespan(app):
 
 
 app = FastAPI(lifespan=lifespan)
+app.include_router(hazard_router)
 
 
 @app.get("/magma-zones/{area}")
@@ -92,10 +95,15 @@ def risk(area: str):
     }
 
 
+def rule_scores(routes):
+    """Skor aturan monoton untuk kondisi tanpa data latihan; bukan peluang terukur."""
+    return [1 / (1 + route.distance_km / 10 + route.nearby_closures) for route in routes]
+
+
 @app.post("/score")
 def score(payload: RankRequest, request: Request):
     model = request.app.state.demo_model if payload.demo else request.app.state.operational_model
     if model is None:
-        raise HTTPException(503, "Model belum tersedia.")
+        return {"scores": rule_scores(payload.routes), "source": "aturan"}
     scores = model.predict_proba([route.values() for route in payload.routes])[:, 1]
-    return {"scores": scores.tolist()}
+    return {"scores": scores.tolist(), "source": "simulasi" if payload.demo else "model"}
