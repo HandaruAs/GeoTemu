@@ -74,7 +74,7 @@ func Register(api *gin.RouterGroup) {
 		},
 		cache: make(map[string]entry),
 	}
-	api.GET("/magma/:area", h.get)
+	api.GET("/magma/bulletin/:area", h.get)
 }
 
 func duration(key string, unit time.Duration, fallback, minimum int64) time.Duration {

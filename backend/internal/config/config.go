@@ -30,6 +30,9 @@ type Config struct {
 	MagmaRefresh    time.Duration // jeda antar putaran penarikan data
 	MagmaStaleAfter time.Duration // data lebih tua dari ini ditandai kedaluwarsa
 	MagmaIPv4Only   bool
+
+	UploadDir      string
+	UploadMaxBytes int64
 }
 
 func getenv(key, fallback string) string {
@@ -57,6 +60,7 @@ func Load() (*Config, error) {
 		MagmaToken:     os.Getenv("MAGMA_TOKEN"),
 		MagmaTokenFile: getenv("MAGMA_TOKEN_FILE", ".magma_token"),
 		MagmaIPv4Only:  getenv("MAGMA_IPV4_ONLY", "true") != "false",
+		UploadDir:      getenv("UPLOAD_DIR", "./uploads"),
 	}
 	if cfg.DatabaseURL == "" {
 		return nil, errors.New("DATABASE_URL belum diisi di .env")
@@ -88,5 +92,10 @@ func Load() (*Config, error) {
 	if cfg.MagmaStaleAfter <= cfg.MagmaRefresh {
 		return nil, errors.New("MAGMA_STALE_AFTER_MINUTES harus lebih besar dari MAGMA_REFRESH_SECONDS")
 	}
+	uploadMaxMB, err := strconv.Atoi(getenv("UPLOAD_MAX_MB", "2"))
+	if err != nil || uploadMaxMB < 1 || uploadMaxMB > 10 {
+		return nil, errors.New("UPLOAD_MAX_MB harus berupa angka antara 1 dan 10")
+	}
+	cfg.UploadMaxBytes = int64(uploadMaxMB) << 20
 	return cfg, nil
 }

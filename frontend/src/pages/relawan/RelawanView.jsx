@@ -1,55 +1,39 @@
 import { useState } from "react";
+import { apiRequest, setAuthToken } from "../../data/apiClient";
 
 const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
-const ALLOWED_DOC_TYPES = ["application/pdf", "text/plain"];
 const MAX_SIZE_BYTES = 2 * 1024 * 1024; // 2 MB
-
-const AKUN_RELAWAN_TERDAFTAR = [
-  {
-    id: "rel-01",
-    nama: "Nency (Tim Lapangan Raung)",
-    email: "nency.relawan@geotemu.id",
-    pin: "1234",
-    peran: "Asesmen Jalur & Distribusi",
-  },
-  {
-    id: "rel-02",
-    nama: "Raka (Logistik Posko)",
-    email: "raka.logistik@geotemu.id",
-    pin: "1234",
-    peran: "Distribusi Logistik Posko",
-  },
-];
 
 export default function RelawanView({
   account,
   onLoginSuccess,
   onLogout,
   tugasList,
+  accessRoutes = [],
   onUpdateTugasStatus,
   selectedCoords,
   onSubmitLaporan,
-  onSubmitRegistration,
-  registrationLink,
-  areaId,
   mapSlot,
 }) {
   const [authTab, setAuthTab] = useState(
     new URLSearchParams(window.location.search).get("daftar") === "relawan" ? "daftar" : "login"
   ); // "login" | "daftar"
   const [loginForm, setLoginForm] = useState({
-    email: AKUN_RELAWAN_TERDAFTAR[0].email,
-    pin: "1234",
+    email: "",
+    password: "",
     error: "",
   });
 
   const [daftarForm, setDaftarForm] = useState({
     nama: "",
+    email: "",
     kontak: "",
     keahlian: "Logistik & Distribusi",
-    kodePosko: "POSKO-UTAMA-01",
+    password: "",
+    joinToken: new URLSearchParams(window.location.search).get("token") || "",
   });
   const [daftarPesan, setDaftarPesan] = useState("");
+  const [daftarError, setDaftarError] = useState(false);
 
   const [catatanTugasMap, setCatatanTugasMap] = useState({});
   const [notifikasiTerkirim, setNotifikasiTerkirim] = useState("");
@@ -59,45 +43,57 @@ export default function RelawanView({
     tingkat: "Sedang",
     catatan: "",
     file: null,
+    accessRouteId: "",
     errorFile: "",
     sukses: "",
   });
 
-  function handleLoginSubmit(e) {
+  async function handleLoginSubmit(e) {
     e.preventDefault();
-    const matched = AKUN_RELAWAN_TERDAFTAR.find(
-      (item) =>
-        item.email.toLowerCase() === loginForm.email.trim().toLowerCase() &&
-        item.pin === loginForm.pin.trim()
-    );
-
-    if (!matched) {
-      setLoginForm((prev) => ({
-        ...prev,
-        error:
-          "Akun belum cocok. Coba akun contoh (nency.relawan@geotemu.id / PIN 1234) atau klik Masuk Cepat Akun Contoh.",
-      }));
-      return;
+    try {
+      const session = await apiRequest("/api/auth/login", {
+        method: "POST",
+        body: { email: loginForm.email, password: loginForm.password },
+      });
+      if (session.user.role !== "volunteer") {
+        setLoginForm((prev) => ({ ...prev, error: "Akun ini bukan akun relawan." }));
+        return;
+      }
+      setAuthToken(session.token);
+      setLoginForm((prev) => ({ ...prev, error: "" }));
+      onLoginSuccess(session);
+    } catch (error) {
+      setLoginForm((prev) => ({ ...prev, error: error.message }));
     }
-
-    setLoginForm((prev) => ({ ...prev, error: "" }));
-    onLoginSuccess(matched);
   }
 
-  function handleDaftarSubmit(e) {
+  async function handleDaftarSubmit(e) {
     e.preventDefault();
-    onSubmitRegistration?.({ ...daftarForm, areaId });
-    setDaftarPesan(
-      `Pendaftaran atas nama ${daftarForm.nama || "Relawan"} (${daftarForm.kodePosko}) telah dikirim dan menunggu persetujuan Koordinator Posko.`
-    );
+    setDaftarPesan("");
+    setDaftarError(false);
+    try {
+      const result = await apiRequest("/api/auth/register/volunteer", {
+        method: "POST",
+        body: {
+          join_token: daftarForm.joinToken.trim(),
+          name: daftarForm.nama,
+          email: daftarForm.email,
+          phone: daftarForm.kontak,
+          password: daftarForm.password,
+          skill: daftarForm.keahlian,
+        },
+      });
+      setDaftarPesan(result.message);
+    } catch (error) {
+      setDaftarError(true);
+      setDaftarPesan(error.message);
+    }
   }
 
-  function handleStatusChange(tugasId, tugasJudul, newStatus) {
+  async function handleStatusChange(tugasId, tugasJudul, newStatus) {
     const note = catatanTugasMap[tugasId] || "";
-    onUpdateTugasStatus?.(tugasId, newStatus, note, account?.nama || "Relawan");
-    setNotifikasiTerkirim(
-      `Notifikasi terkirim ke Koordinator: "${tugasJudul}" diperbarui menjadi "${newStatus}".`
-    );
+    const updated = await onUpdateTugasStatus?.(tugasId, newStatus, note);
+    if (updated) setNotifikasiTerkirim(`Status tugas "${tugasJudul}" diperbarui menjadi "${newStatus}".`);
   }
 
   function handleFileChange(e) {
@@ -107,16 +103,13 @@ export default function RelawanView({
       return;
     }
 
-    const isAllowedType =
-      ALLOWED_IMAGE_TYPES.includes(file.type) ||
-      ALLOWED_DOC_TYPES.includes(file.type) ||
-      /\.(jpg|jpeg|png|webp|pdf|txt)$/i.test(file.name);
+    const isAllowedType = ALLOWED_IMAGE_TYPES.includes(file.type);
 
     if (!isAllowedType) {
       setLaporan((prev) => ({
         ...prev,
         file: null,
-        errorFile: "Format file didukung: JPG, PNG, WEBP, PDF, atau TXT.",
+        errorFile: "Format foto didukung: JPG, PNG, atau WEBP.",
       }));
       return;
     }
@@ -133,36 +126,35 @@ export default function RelawanView({
     setLaporan((prev) => ({ ...prev, file, errorFile: "" }));
   }
 
-  function handleKirimLaporan(e) {
+  async function handleKirimLaporan(e) {
     e.preventDefault();
     if (laporan.errorFile) return;
-
-    const coordsText =
-      selectedCoords?.lat && selectedCoords?.lng
-        ? `${selectedCoords.lat.toFixed(4)}, ${selectedCoords.lng.toFixed(4)}`
-        : "Koordinat belum dipilih di peta";
-
-    onSubmitLaporan?.({
-      pelapor: account?.nama || "Relawan",
-      lokasi: laporan.lokasi || `Titik Peta (${coordsText})`,
-      tingkat: laporan.tingkat,
-      catatan: laporan.catatan,
-      namaFile: laporan.file?.name || null,
-      statusVerifikasi: "Menunggu Verifikasi Koordinator",
-      areaId,
-      lat: selectedCoords?.lat,
-      lng: selectedCoords?.lng,
-    });
-
-    setLaporan({
-      lokasi: "",
-      tingkat: "Sedang",
-      catatan: "",
-      file: null,
-      errorFile: "",
-      sukses:
-        "Laporan beserta lampiran file berhasil dikirim ke antrean verifikasi Koordinator.",
-    });
+    if (!Number.isFinite(selectedCoords?.lat) || !Number.isFinite(selectedCoords?.lng)) {
+      setLaporan((prev) => ({ ...prev, sukses: "", errorFile: "Pilih titik lokasi pada peta sebelum mengirim laporan." }));
+      return;
+    }
+    const formData = new FormData();
+    formData.set("location_name", laporan.lokasi);
+    formData.set("lat", String(selectedCoords.lat));
+    formData.set("lng", String(selectedCoords.lng));
+    formData.set("severity", { Ringan: "light", Sedang: "moderate", Terputus: "severed" }[laporan.tingkat]);
+    formData.set("description", laporan.catatan);
+    if (laporan.accessRouteId) formData.set("access_route_id", laporan.accessRouteId);
+    if (laporan.file) formData.set("photo", laporan.file);
+    try {
+      await onSubmitLaporan?.(formData);
+      setLaporan({
+        lokasi: "",
+        tingkat: "Sedang",
+        catatan: "",
+        file: null,
+        accessRouteId: "",
+        errorFile: "",
+        sukses: "Laporan terkirim dan menunggu verifikasi koordinator.",
+      });
+    } catch (error) {
+      setLaporan((prev) => ({ ...prev, sukses: "", errorFile: error.message }));
+    }
   }
 
   // Belum login sebagai akun relawan
@@ -184,9 +176,7 @@ export default function RelawanView({
             </div>
 
             <div className="mt-6 space-y-2 border-t border-slate-200 pt-4 text-xs text-slate-600">
-              <p className="font-bold text-slate-800">Akun Contoh Uji Coba:</p>
-              <p>• nency.relawan@geotemu.id (PIN: 1234)</p>
-              <p>• raka.logistik@geotemu.id (PIN: 1234)</p>
+              <p>Gunakan email dan kata sandi saat pendaftaran. Akun baru aktif setelah disetujui koordinator.</p>
             </div>
           </div>
 
@@ -196,13 +186,6 @@ export default function RelawanView({
                 <h3 className="text-xl font-extrabold text-slate-900">
                   {authTab === "login" ? "Login Relawan" : "Daftar Relawan Posko"}
                 </h3>
-                <button
-                  type="button"
-                  onClick={() => onLoginSuccess(AKUN_RELAWAN_TERDAFTAR[0])}
-                  className="cursor-pointer rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200"
-                >
-                  Masuk Cepat Akun Contoh
-                </button>
               </div>
 
               {authTab === "login" ? (
@@ -224,14 +207,14 @@ export default function RelawanView({
 
                   <div>
                     <label className="block text-[11px] font-bold tracking-wider text-slate-600 uppercase">
-                      PIN / KATA SANDI
+                      KATA SANDI
                     </label>
                     <input
                       type="password"
                       required
-                      value={loginForm.pin}
+                      value={loginForm.password}
                       onChange={(e) =>
-                        setLoginForm({ ...loginForm, pin: e.target.value })
+                        setLoginForm({ ...loginForm, password: e.target.value })
                       }
                       className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm outline-none focus:border-red-500 focus:bg-white"
                     />
@@ -282,6 +265,19 @@ export default function RelawanView({
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div>
                       <label className="block text-[11px] font-bold tracking-wider text-slate-600 uppercase">
+                        EMAIL
+                      </label>
+                      <input
+                        type="email"
+                        required
+                        value={daftarForm.email}
+                        onChange={(e) => setDaftarForm({ ...daftarForm, email: e.target.value })}
+                        placeholder="nama@email.com"
+                        className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm outline-none focus:border-red-500 focus:bg-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold tracking-wider text-slate-600 uppercase">
                         NO. KONTAK / WHATSAPP
                       </label>
                       <input
@@ -297,17 +293,33 @@ export default function RelawanView({
                     </div>
                     <div>
                       <label className="block text-[11px] font-bold tracking-wider text-slate-600 uppercase">
-                        KODE POSKO
+                        TOKEN PENDAFTARAN POSKO
                       </label>
                       <input
                         type="text"
-                        value={daftarForm.kodePosko}
+                        value={daftarForm.joinToken}
                         onChange={(e) =>
-                          setDaftarForm({ ...daftarForm, kodePosko: e.target.value })
+                          setDaftarForm({ ...daftarForm, joinToken: e.target.value })
                         }
+                        required
+                        placeholder="Buka tautan pendaftaran koordinator"
                         className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm outline-none focus:border-red-500 focus:bg-white"
                       />
                     </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold tracking-wider text-slate-600 uppercase">
+                      KATA SANDI (MIN. 8 KARAKTER)
+                    </label>
+                    <input
+                      type="password"
+                      required
+                      minLength={8}
+                      value={daftarForm.password}
+                      onChange={(e) => setDaftarForm({ ...daftarForm, password: e.target.value })}
+                      className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm outline-none focus:border-red-500 focus:bg-white"
+                    />
                   </div>
 
                   <div>
@@ -336,14 +348,10 @@ export default function RelawanView({
                   </button>
 
                   {daftarPesan && (
-                    <p className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900">
+                    <p className={`rounded-xl border p-3 text-xs ${daftarError ? "border-red-200 bg-red-50 text-red-800" : "border-emerald-200 bg-emerald-50 text-emerald-900"}`}>
                       {daftarPesan}
                     </p>
                   )}
-              {registrationLink && authTab === "daftar" && (
-                <p className="rounded-xl border border-sky-200 bg-sky-50 p-3 text-xs text-sky-900">Tautan pendaftaran aktif: <a className="break-all underline" href={registrationLink}>{registrationLink}</a></p>
-              )}
-
                   <p className="text-center text-xs text-slate-500">
                     Sudah terdaftar?{" "}
                     <button
@@ -401,7 +409,7 @@ export default function RelawanView({
               Tugas Tanggung Jawab dari Koordinator
             </h3>
             <p className="text-xs text-slate-500">
-              Perbarui status tugas saat mulai dikerjakan atau selesai—koordinator akan langsung menerima notifikasi.
+              Perbarui status tugas. Perubahan tersimpan di server dan dapat dilihat koordinator saat memuat dashboard.
             </p>
           </div>
 
@@ -421,9 +429,9 @@ export default function RelawanView({
 
                   <span
                     className={`rounded-md px-2.5 py-1 text-xs font-bold ${
-                      tgs.status === "Selesai"
+                      tgs.statusApi === "done" || tgs.statusApi === "declined"
                         ? "bg-emerald-100 text-emerald-800"
-                        : tgs.status === "Sedang Berjalan"
+                        : tgs.statusApi === "in_progress"
                         ? "bg-amber-100 text-amber-900"
                         : "bg-slate-200 text-slate-800"
                     }`}
@@ -448,15 +456,18 @@ export default function RelawanView({
 
                   <select
                     aria-label={`Ubah status tugas ${tgs.judul}`}
-                    value={tgs.status}
+                    value={tgs.statusApi}
                     onChange={(e) =>
                       handleStatusChange(tgs.id, tgs.judul, e.target.value)
                     }
                     className="cursor-pointer rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 outline-none focus:border-red-500 sm:col-span-5"
+                    disabled={["done", "declined"].includes(tgs.statusApi)}
                   >
-                    <option value="Ditugaskan">Status: Ditugaskan</option>
-                    <option value="Sedang Berjalan">Status: Sedang Berjalan</option>
-                    <option value="Selesai">Status: Selesai</option>
+                    <option value="invited" disabled={tgs.statusApi !== "invited"}>Status: Ditugaskan</option>
+                    <option value="accepted" disabled={tgs.statusApi !== "invited"}>Status: Diterima</option>
+                    <option value="in_progress" disabled={tgs.statusApi !== "accepted"}>Status: Sedang Berjalan</option>
+                    <option value="done" disabled={tgs.statusApi !== "in_progress"}>Status: Selesai</option>
+                    <option value="declined" disabled={!["invited", "accepted", "in_progress"].includes(tgs.statusApi)}>Tolak tugas</option>
                   </select>
                 </div>
               </div>
@@ -476,7 +487,7 @@ export default function RelawanView({
           <div className="rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-2 text-xs text-amber-950">
             Titik koordinat:{" "}
             <strong>
-              {selectedCoords?.lat && selectedCoords?.lng
+              {Number.isFinite(selectedCoords?.lat) && Number.isFinite(selectedCoords?.lng)
                 ? `${selectedCoords.lat.toFixed(5)}, ${selectedCoords.lng.toFixed(5)}`
                 : "Klik pada peta di atas untuk memilih titik"}
             </strong>
@@ -484,6 +495,7 @@ export default function RelawanView({
 
           <input
             type="text"
+            required
             placeholder="Nama ruas jalan / patokan lokasi"
             value={laporan.lokasi}
             onChange={(e) => setLaporan({ ...laporan, lokasi: e.target.value })}
@@ -500,6 +512,22 @@ export default function RelawanView({
             <option value="Terputus">Tingkat Kerusakan: Terputus / Berat</option>
           </select>
 
+          {accessRoutes.length > 0 && (
+            <label className="block text-xs font-semibold text-slate-700">
+              Jalur akses terkait (opsional)
+              <select
+                value={laporan.accessRouteId}
+                onChange={(e) => setLaporan({ ...laporan, accessRouteId: e.target.value })}
+                className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm font-normal outline-none focus:border-red-500 focus:bg-white"
+              >
+                <option value="">Tidak terkait jalur tertentu</option>
+                {accessRoutes.map((route) => (
+                  <option key={route.id} value={route.id}>{route.name}</option>
+                ))}
+              </select>
+            </label>
+          )}
+
           <textarea
             rows={3}
             required
@@ -511,11 +539,11 @@ export default function RelawanView({
 
           <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 p-3">
             <label className="block text-[11px] font-bold tracking-wider text-slate-700 uppercase">
-              UNGGAH FILE (FOTO JPG/PNG/WEBP ATAU DOKUMEN PDF/TXT, MAKS. 2 MB)
+              UNGGAH FOTO OPSIONAL (JPG/PNG/WEBP, MAKS. 2 MB)
             </label>
             <input
               type="file"
-              accept=".jpg,.jpeg,.png,.webp,.pdf,.txt,image/jpeg,image/png,image/webp,application/pdf,text/plain"
+              accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
               onChange={handleFileChange}
               className="mt-1.5 block w-full cursor-pointer text-xs text-slate-600"
             />

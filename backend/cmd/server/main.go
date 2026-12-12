@@ -14,6 +14,7 @@ import (
 	"geotemu/backend/internal/config"
 	"geotemu/backend/internal/database"
 	"geotemu/backend/internal/magma"
+	"geotemu/backend/internal/operations"
 	"geotemu/backend/internal/platform"
 	"geotemu/backend/internal/posko"
 	"geotemu/backend/internal/routing"
@@ -83,6 +84,7 @@ func main() {
 	routing.Register(api, db, cfg.AppEnv == "development")
 	volunteer.NewHandler(volunteer.NewService(volunteer.NewRepository(db), volunteer.Options{})).Routes(api, tokens)
 	access.NewHandler(access.NewService(access.NewRepository(db))).Routes(api, tokens)
+	operations.NewHandler(db, cfg.UploadDir, cfg.UploadMaxBytes).Routes(api, tokens)
 
 	magmaClient, err := magma.NewHTTPClient(magma.ClientConfig{
 		BaseURL:   cfg.MagmaBaseURL,
