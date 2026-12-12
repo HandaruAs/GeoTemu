@@ -37,7 +37,7 @@ func Load() (*Config, error) {
 	cfg := &Config{
 		Port:        getenv("PORT", "8080"),
 		AppEnv:      getenv("APP_ENV", "development"),
-		CORSOrigin:  getenv("CORS_ORIGIN", "http://localhost:5173"),
+		CORSOrigin:  getenv("CORS_ORIGIN", "http://localhost:5173,http://127.0.0.1:5173"),
 		DatabaseURL: os.Getenv("DATABASE_URL"),
 		JWTSecret:   os.Getenv("JWT_SECRET"),
 

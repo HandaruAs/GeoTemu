@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -85,7 +86,8 @@ func TestLoginBerbagaiBentukResponsMenyimpanToken(t *testing.T) {
 			if strings.Contains(out, testToken) || strings.Contains(out, testSecret) {
 				t.Fatalf("token/secret bocor ke output:\n%s", out)
 			}
-			if fi, _ := os.Stat(cfg.tokenFile); fi.Mode().Perm()&0o077 != 0 {
+			// Windows uses ACLs rather than POSIX permission bits.
+			if fi, _ := os.Stat(cfg.tokenFile); runtime.GOOS != "windows" && fi.Mode().Perm()&0o077 != 0 {
 				t.Errorf("izin file token terlalu longgar: %v", fi.Mode())
 			}
 		})

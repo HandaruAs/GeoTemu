@@ -79,7 +79,7 @@ func main() {
 	_ = godotenv.Load(".env")
 
 	minutes, err := strconv.Atoi(getenv("MAGMA_LOGIN_MIN_INTERVAL_MINUTES", strconv.Itoa(defaultMinInterval)))
-	if err != nil || minutes < 1 {
+	if err != nil || minutes < defaultMinInterval {
 		minutes = defaultMinInterval
 	}
 	cfg := config{

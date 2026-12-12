@@ -11,8 +11,10 @@ import (
 
 	"geotemu/backend/internal/config"
 	"geotemu/backend/internal/database"
+	"geotemu/backend/internal/magma"
 	"geotemu/backend/internal/platform"
 	"geotemu/backend/internal/posko"
+	"geotemu/backend/internal/routing"
 	"geotemu/backend/internal/user"
 	"geotemu/backend/internal/volunteer"
 )
@@ -75,6 +77,8 @@ func main() {
 	user.NewHandler(userSvc).Routes(api, tokens)
 
 	posko.NewHandler(posko.NewService(posko.NewRepository(db))).Routes(api, tokens)
+	magma.Register(api)
+	routing.Register(api, db, cfg.AppEnv == "development")
 	volunteer.NewHandler(volunteer.NewService(volunteer.NewRepository(db), volunteer.Options{})).Routes(api, tokens)
 
 	log.Printf("server jalan di :%s (%s)", cfg.Port, cfg.AppEnv)

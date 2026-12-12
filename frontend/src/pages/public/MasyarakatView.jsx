@@ -2,8 +2,8 @@ export default function MasyarakatView({
   fase,
   setFase,
   poskoList,
+  poskosLoaded,
   jalanRusakList,
-  magma,
   mapSlot,
 }) {
   const jalurAmanSemua = poskoList.flatMap((p) =>
@@ -53,35 +53,21 @@ export default function MasyarakatView({
             ))}
           </div>
 
-          {magma && (
-            <div className="mt-4 rounded-xl border border-slate-200/80 bg-slate-50/90 p-3.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-slate-900 sm:text-sm">
-                  Kabar Terbaru
-                </span>
-                <span className="text-xs text-slate-500">{magma.updatedAt}</span>
-              </div>
-              <p className="mt-1.5 text-xs leading-relaxed text-slate-700 sm:text-sm">
-                {fase === "saat"
-                  ? magma.catatanSaatKejadian || magma.rekomendasi
-                  : fase === "setelah"
-                  ? magma.catatanPascaKejadian || magma.rekomendasi
-                  : magma.rekomendasi}
-              </p>
-            </div>
-          )}
         </div>
 
         {/* Status Posko */}
         <div className="rounded-2xl border border-slate-200/90 bg-white/95 p-5 shadow-2xs">
           <div className="flex items-center justify-between">
             <h3 className="text-base font-extrabold text-slate-900">Status Posko</h3>
-            <span className="text-xs font-semibold text-slate-500">
+            {poskosLoaded && <span className="text-xs font-semibold text-slate-500">
               {poskoList.length} posko
-            </span>
+            </span>}
           </div>
 
           <div className="mt-3.5 space-y-3">
+            {poskosLoaded && poskoList.length === 0 && (
+              <p className="text-sm text-slate-500">Belum ada posko terdaftar di kawasan ini.</p>
+            )}
             {poskoList.map((posko) => (
               <div
                 key={posko.id}
