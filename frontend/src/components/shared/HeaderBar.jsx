@@ -1,4 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { apiRequest, setAuthToken } from "../../data/apiClient";
 import "./GeoMapWorkspace.css";
 
 function UserIcon() {
@@ -12,41 +14,78 @@ function UserIcon() {
   );
 }
 
+function EyeIcon({ visible }) {
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"
+      strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" />
+      <circle cx="12" cy="12" r="3" />
+      {!visible && <path d="m3 3 18 18" />}
+    </svg>
+  );
+}
+
 export default function HeaderBar({
   wilayahList, selectedArea, setSelectedArea, role, setRole,
   loggedInRelawan, loggedInKoordinator, onLogoutRole,
-  onShowMap, onShowAccess, accessOpen = false,
+  onLoginSuccess, onShowMap, onShowAccess, accessOpen = false,
 }) {
-  const [openMenu, setOpenMenu] = useState(false);
-  const menuRef = useRef(null);
-  const menuButton = useRef(null);
-  const menuId = useId();
+  const [loginOpen, setLoginOpen] = useState(false);
+  const [loginForm, setLoginForm] = useState({ email: "", password: "", error: "", submitting: false });
+  const [showPassword, setShowPassword] = useState(false);
+  const loginButton = useRef(null);
+  const dialogId = useId();
   const publicMap = role === "masyarakat";
+  const session = role === "relawan" ? loggedInRelawan : role === "koordinator" ? loggedInKoordinator : null;
 
   useEffect(() => {
-    if (!openMenu) return;
-    function closeOnOutside(event) {
-      if (!menuRef.current.contains(event.target)) setOpenMenu(false);
+    if (!loginOpen) return undefined;
+    function closeOnEscape(event) {
+      if (event.key === "Escape" && !loginForm.submitting) {
+        setLoginOpen(false);
+        loginButton.current?.focus();
+      }
     }
-    document.addEventListener("pointerdown", closeOnOutside);
-    return () => document.removeEventListener("pointerdown", closeOnOutside);
-  }, [openMenu]);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => document.removeEventListener("keydown", closeOnEscape);
+  }, [loginOpen, loginForm.submitting]);
 
   function showMap() {
-    setOpenMenu(false);
     if (publicMap) onShowMap?.();
     else setRole("masyarakat");
   }
 
-  function chooseRole(nextRole) {
-    setOpenMenu(false);
-    setRole(nextRole);
+  async function handleLogin(event) {
+    event.preventDefault();
+    setLoginForm((current) => ({ ...current, error: "", submitting: true }));
+    try {
+      const sessionResult = await apiRequest("/api/auth/login", {
+        method: "POST",
+        body: { email: loginForm.email, password: loginForm.password },
+      });
+      if (!sessionResult?.token) {
+        throw new Error("Sesi login tidak lengkap. Silakan coba lagi.");
+      }
+      if (!["coordinator", "volunteer"].includes(sessionResult.user?.role)) {
+        throw new Error("Jenis akun tidak dikenali.");
+      }
+      setAuthToken(sessionResult.token);
+      onLoginSuccess(sessionResult);
+      setLoginOpen(false);
+      setLoginForm({ email: "", password: "", error: "", submitting: false });
+    } catch (error) {
+      setLoginForm((current) => ({ ...current, error: error.message, submitting: false }));
+    }
   }
 
-  const session = role === "relawan" ? loggedInRelawan : role === "koordinator" ? loggedInKoordinator : null;
+  function openCoordinatorRegistration() {
+    setLoginOpen(false);
+    setRole("koordinator");
+  }
 
   return (
-    <header className="geotemu-nav geotemu-glass" data-workspace={publicMap ? "public" : "staff"}>
+    <>
+      <header className="geotemu-nav geotemu-glass" data-workspace={publicMap ? "public" : "staff"}>
       <button type="button" className="geotemu-brand" onClick={showMap} aria-label="GeoTemu, kembali ke peta">
         <span className="geotemu-brand-icon" aria-hidden="true">▲</span>
         <span>Geo<span className="geotemu-brand-accent">Temu</span></span>
@@ -68,30 +107,74 @@ export default function HeaderBar({
         )}
       </nav>
 
-      <div className="geotemu-nav-account" ref={menuRef} onKeyDown={(event) => {
-        if (event.key === "Escape" && openMenu) {
-          event.preventDefault();
-          setOpenMenu(false);
-          menuButton.current.focus();
-        }
-      }}>
-        <button ref={menuButton} type="button" className="geotemu-nav-login" aria-expanded={openMenu}
-          aria-controls={menuId} onClick={() => setOpenMenu((value) => !value)}>
-          <UserIcon />
-          {role === "relawan" ? "Relawan" : role === "koordinator" ? "Koordinator" : "Masuk Petugas"}
-        </button>
-        <div id={menuId} className="geotemu-nav-menu geotemu-glass" hidden={!openMenu}>
-          {session?.nama && <p className="geotemu-nav-session">{session.nama}</p>}
-          <button type="button" onClick={() => chooseRole("relawan")}>Relawan</button>
-          <button type="button" onClick={() => chooseRole("koordinator")}>Koordinator</button>
-          {(loggedInRelawan || loggedInKoordinator) && (
-            <button type="button" onClick={() => {
-              setOpenMenu(false);
-              onLogoutRole?.();
-            }}>Keluar akun</button>
-          )}
-        </div>
+      <div className="geotemu-nav-account">
+        {session ? (
+          <div className="geotemu-nav-session-controls">
+            <span className="geotemu-nav-login geotemu-nav-role">
+              <UserIcon />
+              {role === "relawan" ? "Relawan" : "Koordinator"}
+            </span>
+            <button type="button" className="geotemu-nav-logout" onClick={onLogoutRole}>Keluar</button>
+          </div>
+        ) : (
+          <button ref={loginButton} type="button" className="geotemu-nav-login"
+            aria-haspopup="dialog" aria-expanded={loginOpen} aria-controls={dialogId}
+            onClick={() => {
+              setLoginForm({ email: "", password: "", error: "", submitting: false });
+              setShowPassword(false);
+              setLoginOpen(true);
+            }}>
+            <UserIcon />
+            Login
+          </button>
+        )}
       </div>
-    </header>
+
+      </header>
+      {loginOpen && createPortal(
+        <div className="geotemu-login-overlay">
+          <section id={dialogId} className="geotemu-login-dialog geotemu-glass" role="dialog"
+            aria-modal="true" aria-labelledby={`${dialogId}-title`}>
+            <div className="geotemu-login-heading">
+              <div>
+                <h2 id={`${dialogId}-title`}>Login GeoTemu</h2>
+                <p>Masuk dengan email dan kata sandi akunmu.</p>
+              </div>
+              <button type="button" className="geotemu-login-close" aria-label="Tutup login"
+                disabled={loginForm.submitting} onClick={() => setLoginOpen(false)}>×</button>
+            </div>
+            <form className="geotemu-login-form" onSubmit={handleLogin}>
+              <label>
+                Email
+                <input type="email" autoComplete="username" required value={loginForm.email}
+                  onChange={(event) => setLoginForm((current) => ({ ...current, email: event.target.value }))} />
+              </label>
+              <label>
+                Kata sandi
+                <span className="geotemu-password-field">
+                  <input type={showPassword ? "text" : "password"} autoComplete="current-password" required
+                    value={loginForm.password}
+                    onChange={(event) => setLoginForm((current) => ({ ...current, password: event.target.value }))} />
+                  <button type="button" className="geotemu-password-toggle"
+                    aria-label={showPassword ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"}
+                    aria-pressed={showPassword} onClick={() => setShowPassword((visible) => !visible)}>
+                    <EyeIcon visible={showPassword} />
+                  </button>
+                </span>
+              </label>
+              {loginForm.error && <p className="geotemu-login-error" role="alert">{loginForm.error}</p>}
+              <button type="submit" className="geotemu-login-submit" disabled={loginForm.submitting}>
+                {loginForm.submitting ? "Memeriksa..." : "Login"}
+              </button>
+            </form>
+            <div className="geotemu-login-footer">
+              <span>Dashboard otomatis sesuai role akun. Pendaftaran relawan melalui tautan/QR posko.</span>
+              <button type="button" onClick={openCoordinatorRegistration}>Daftarkan koordinator &amp; posko</button>
+            </div>
+          </section>
+        </div>,
+        document.body,
+      )}
+    </>
   );
 }

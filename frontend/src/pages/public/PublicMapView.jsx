@@ -6,7 +6,7 @@ import MagmaBanner from "../../components/shared/MagmaBanner";
 import MasyarakatView from "./MasyarakatView";
 
 export default function PublicMapView({
-  area, setSelectedArea, setRole, loggedInRelawan, loggedInKoordinator, onLogoutRole,
+  area, setSelectedArea, setRole, loggedInRelawan, loggedInKoordinator, onLogoutRole, onLoginSuccess,
   magma, notice, liveBulletin, zones, researchRisk, poskos, poskoList, jalanRusakList,
   accessRoutes, targetLocations, accessRoutesError, roadReportsError, fase, setFase,
 }) {
@@ -63,7 +63,8 @@ export default function PublicMapView({
             setPanelKind("access");
           }
         }}
-        loggedInRelawan={loggedInRelawan} loggedInKoordinator={loggedInKoordinator} onLogoutRole={onLogoutRole} />
+        loggedInRelawan={loggedInRelawan} loggedInKoordinator={loggedInKoordinator}
+        onLogoutRole={onLogoutRole} onLoginSuccess={onLoginSuccess} />
       <GeoMapCanvas wilayah={area} overviewAreas={WILAYAH_LIST} onSelectVolcano={selectVolcano} panel={panel}
         magmaZone={liveBulletin?.kind === "zone" ? liveBulletin : null}
         impactZones={zones?.data} magmaRadius={liveBulletin?.kind === "report" && !liveBulletin.stale ? liveBulletin.radius : null}
