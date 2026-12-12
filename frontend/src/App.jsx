@@ -1,11 +1,9 @@
 import { useState } from "react";
 import {
   WILAYAH_LIST,
-  MAGMA_DATA_BY_AREA,
-  POSKO_LIST,
-  JALAN_RUSAK_TERVERIFIKASI,
   TUGAS_RELAWAN_MOCK,
 } from "./data/mockGeoTemu";
+import { useLiveGeoTemu } from "./data/liveGeoTemu";
 import QuickLanding from "./components/shared/QuickLanding";
 import IndonesiaMapBackdrop from "./components/shared/IndonesiaMapBackdrop";
 import HeaderBar from "./components/shared/HeaderBar";
@@ -17,8 +15,10 @@ import KoordinatorGate from "./components/shared/KoordinatorGate";
 
 export default function App() {
   const inviteMode = new URLSearchParams(window.location.search).get("daftar") === "relawan";
-  const [showLanding, setShowLanding] = useState(!inviteMode);
-  const [selectedArea, setSelectedArea] = useState(WILAYAH_LIST[0].id);
+  const mapArea = new URLSearchParams(window.location.search).get("peta");
+  const directMapArea = WILAYAH_LIST.find(({ id }) => id === mapArea);
+  const [showLanding, setShowLanding] = useState(!inviteMode && !directMapArea);
+  const [selectedArea, setSelectedArea] = useState(directMapArea?.id ?? WILAYAH_LIST[0].id);
   const [role, setRole] = useState(inviteMode ? "relawan" : "masyarakat"); // default: info publik
   const [fase, setFase] = useState("sebelum");
   const [selectedCoords, setSelectedCoords] = useState(null);
@@ -30,15 +30,27 @@ export default function App() {
   const [koordinatorNotifs, setKoordinatorNotifs] = useState([]);
   const [laporanMasuk, setLaporanMasuk] = useState([]);
   const [relawanDaftar, setRelawanDaftar] = useState([]);
-  const [poskoData, setPoskoData] = useState(POSKO_LIST);
-  const [jalanData, setJalanData] = useState(JALAN_RUSAK_TERVERIFIKASI);
+  const [poskoData, setPoskoData] = useState([]);
+  const [jalanData, setJalanData] = useState([]);
   const [bahayaData, setBahayaData] = useState({});
   const [tautanPendaftaran, setTautanPendaftaran] = useState("");
   const [incidentList, setIncidentList] = useState([]);
 
   const activeWilayah = WILAYAH_LIST.find((w) => w.id === selectedArea);
-  const magma = { ...MAGMA_DATA_BY_AREA[selectedArea], ...bahayaData[selectedArea] };
-  const poskoByArea = poskoData.filter((p) => p.areaId === selectedArea);
+  const { bulletin, poskos, risk, zones } = useLiveGeoTemu(selectedArea);
+  const liveBulletin = bulletin?.data;
+  const magma = liveBulletin ? {
+    ...liveBulletin,
+    updatedAt: liveBulletin.reportDate || new Date(liveBulletin.fetchedAt).toLocaleString("id-ID", { timeZone: "Asia/Jakarta" }) + " WIB",
+    sumber: "MAGMA Indonesia, PVMBG",
+  } : {
+    status: bulletin?.error ? "MAGMA sementara tidak tersedia" : "Memuat data MAGMA",
+  };
+  const livePoskos = poskos?.data ?? [];
+  const staffPoskos = [
+    ...livePoskos.map((posko) => poskoData.find((item) => item.id === posko.id) ?? posko),
+    ...poskoData.filter((item) => item.areaId === selectedArea && typeof item.id === "string"),
+  ];
   const jalanRusakByArea = jalanData.filter(
     (j) => j.areaId === selectedArea
   );
@@ -132,19 +144,30 @@ export default function App() {
           onBackLanding={() => setShowLanding(true)}
         />
 
-        <MagmaBanner magma={magma} fase={fase} />
+        <MagmaBanner magma={magma} notice={bahayaData[selectedArea]} fase={fase} />
+        {(!poskos || poskos.error) && (
+          <p role="status" className="rounded-xl bg-slate-50 p-3 text-sm text-slate-700">
+            {poskos?.error ? "Daftar posko sementara tidak tersedia." : "Memuat daftar posko…"}
+          </p>
+        )}
 
         {role === "masyarakat" && (
           <MasyarakatView
             fase={fase}
             setFase={setFase}
-            poskoList={poskoByArea}
+            poskoList={livePoskos}
+            poskosLoaded={Boolean(poskos?.data)}
             jalanRusakList={jalanRusakByArea}
-            magma={magma}
             mapSlot={
               <GeoMapCanvas
                 wilayah={activeWilayah}
-                poskoList={poskoByArea}
+                onSelectHazardArea={setSelectedArea}
+                magmaZone={liveBulletin?.kind === "zone" ? liveBulletin : null}
+                impactZones={zones?.data}
+                magmaRadius={liveBulletin?.kind === "report" && !liveBulletin.stale ? liveBulletin.radius : null}
+                magmaRecommendation={liveBulletin?.rekomendasi}
+                researchRisk={risk?.data}
+                poskoList={livePoskos}
                 jalanRusakList={fase === "setelah" ? jalanRusakByArea : []}
                 selectedCoords={selectedCoords}
                 onSelectCoords={setSelectedCoords}
@@ -172,7 +195,7 @@ export default function App() {
             mapSlot={
               <GeoMapCanvas
                 wilayah={activeWilayah}
-                poskoList={poskoByArea}
+                poskoList={livePoskos}
                 jalanRusakList={jalanRusakByArea}
                 selectedCoords={selectedCoords}
                 onSelectCoords={setSelectedCoords}
@@ -194,10 +217,10 @@ export default function App() {
             notifications={koordinatorNotifs}
             laporanMasuk={laporanMasuk}
             relawanDaftar={relawanDaftar}
-            poskoList={poskoByArea}
+            poskoList={staffPoskos}
             wilayahList={WILAYAH_LIST}
             selectedArea={selectedArea}
-            magma={magma}
+            magma={bahayaData[selectedArea]}
             jalanData={jalanRusakByArea}
             incidents={incidentList.filter((item) => item.areaId === selectedArea)}
             selectedCoords={selectedCoords}
@@ -255,7 +278,7 @@ export default function App() {
               ]);
             }}
             onReviewVolunteer={(id, approved, assignedRole) => setRelawanDaftar((prev) => prev.map((v) => v.id === id ? { ...v, status: approved ? "Disetujui" : "Ditolak", assignedRole: approved ? assignedRole : v.assignedRole } : v))}
-            onUpdatePosko={(updated) => setPoskoData((prev) => prev.map((p) => p.id === updated.id ? updated : p))}
+            onUpdatePosko={(updated) => setPoskoData((prev) => [...prev.filter((p) => p.id !== updated.id), updated])}
             onAddPosko={(posko) => setPoskoData((prev) => [...prev, { ...posko, id: `posko-${Date.now()}`, areaId: selectedArea }])}
             onAddTugas={(tugas) => setTugasList((prev) => [{ ...tugas, id: `tgs-${Date.now()}`, status: "Ditugaskan" }, ...prev])}
             onUpdateBahaya={(update) => setBahayaData((prev) => ({ ...prev, [selectedArea]: { ...prev[selectedArea], ...update } }))}
@@ -268,7 +291,7 @@ export default function App() {
             mapSlot={
               <GeoMapCanvas
                 wilayah={activeWilayah}
-                poskoList={poskoByArea}
+                poskoList={staffPoskos}
                 jalanRusakList={jalanRusakByArea}
                 selectedCoords={selectedCoords}
                 onSelectCoords={setSelectedCoords}

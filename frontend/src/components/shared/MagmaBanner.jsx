@@ -1,5 +1,7 @@
-export default function MagmaBanner({ magma, fase }) {
-  if (!magma) return null;
+export default function MagmaBanner({ magma, notice, fase }) {
+  const zone = magma.kind === "zone";
+  const note = fase === "saat" ? notice?.catatanSaatKejadian
+    : fase === "setelah" ? notice?.catatanPascaKejadian : notice?.rekomendasi;
 
   return (
     <section className="rounded-2xl border border-amber-200/90 bg-white/95 p-4 shadow-2xs">
@@ -9,29 +11,31 @@ export default function MagmaBanner({ magma, fase }) {
             {magma.status}
           </span>
           <span className="text-xs font-bold text-slate-800">
-            Kabar & Rekomendasi Terkini
+            {zone ? "Kawasan Rawan Bencana di titik pusat peta" : "Laporan Aktivitas Gunung Api"}
           </span>
         </div>
 
-        <div className="text-xs text-slate-500">
-          Sumber: <strong className="text-slate-700">{magma.sumber}</strong> · Diperbarui:{" "}
-          <strong className="text-slate-700">{magma.updatedAt}</strong>
-        </div>
+        {magma.kind && (
+          <div className="text-xs text-slate-500">
+            {magma.sumber} · {zone ? "Diambil " : "Tanggal laporan "}
+            <strong className="text-slate-700">{magma.updatedAt}</strong>
+          </div>
+        )}
       </div>
 
-      <p className="mt-3 text-xs leading-relaxed text-slate-700 sm:text-sm">
+      <p className="mt-3 whitespace-pre-line text-xs leading-relaxed text-slate-700 sm:text-sm">
         {magma.rekomendasi}
       </p>
 
-      {fase === "saat" && magma.catatanSaatKejadian && (
-        <div className="mt-2.5 rounded-xl border border-red-200 bg-red-50/80 px-3.5 py-2 text-xs text-red-900">
-          <strong>Saat Kejadian:</strong> {magma.catatanSaatKejadian}
-        </div>
+      {zone && (
+        <p className="mt-2 text-xs text-slate-500">Laporan aktivitas dan rekomendasi MAGMA belum tersedia.</p>
       )}
-
-      {fase === "setelah" && magma.catatanPascaKejadian && (
+      {magma.stale && (
+        <p className="mt-2 text-xs text-amber-800">Menampilkan data tersimpan. Pembaruan MAGMA tertunda.</p>
+      )}
+      {notice && (
         <div className="mt-2.5 rounded-xl border border-orange-200 bg-orange-50/80 px-3.5 py-2 text-xs text-orange-950">
-          <strong>Setelah Kejadian:</strong> {magma.catatanPascaKejadian}
+          <strong>Catatan koordinator (sesi ini)</strong> · {notice.status} {note || notice.rekomendasi}
         </div>
       )}
 
