@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"time"
 
 	"github.com/joho/godotenv"
 )
@@ -20,6 +21,15 @@ type Config struct {
 	// CoordinatorInviteCode: kode yang wajib dikirim saat mendaftar sebagai
 	// koordinator. Kosong = pendaftaran terbuka (hanya boleh di development).
 	CoordinatorInviteCode string
+
+	// MAGMA: token dibaca dari MagmaToken (env) atau, bila kosong, dari MagmaTokenFile
+	// yang dibuat oleh cmd/magma-login.
+	MagmaBaseURL    string
+	MagmaToken      string
+	MagmaTokenFile  string
+	MagmaRefresh    time.Duration // jeda antar putaran penarikan data
+	MagmaStaleAfter time.Duration // data lebih tua dari ini ditandai kedaluwarsa
+	MagmaIPv4Only   bool
 }
 
 func getenv(key, fallback string) string {
@@ -42,6 +52,11 @@ func Load() (*Config, error) {
 		JWTSecret:   os.Getenv("JWT_SECRET"),
 
 		CoordinatorInviteCode: os.Getenv("COORDINATOR_INVITE_CODE"),
+
+		MagmaBaseURL:   getenv("MAGMA_BASE_URL", "https://vsi.esdm.go.id/data/api"),
+		MagmaToken:     os.Getenv("MAGMA_TOKEN"),
+		MagmaTokenFile: getenv("MAGMA_TOKEN_FILE", ".magma_token"),
+		MagmaIPv4Only:  getenv("MAGMA_IPV4_ONLY", "true") != "false",
 	}
 	if cfg.DatabaseURL == "" {
 		return nil, errors.New("DATABASE_URL belum diisi di .env")
@@ -59,5 +74,19 @@ func Load() (*Config, error) {
 		return nil, fmt.Errorf("JWT_EXPIRES_HOURS harus berupa angka lebih dari 0")
 	}
 	cfg.JWTExpiresHours = hours
+
+	refresh, err := strconv.Atoi(getenv("MAGMA_REFRESH_SECONDS", "120"))
+	if err != nil || refresh < 30 {
+		return nil, errors.New("MAGMA_REFRESH_SECONDS harus berupa angka minimal 30")
+	}
+	staleMin, err := strconv.Atoi(getenv("MAGMA_STALE_AFTER_MINUTES", "15"))
+	if err != nil || staleMin < 1 {
+		return nil, errors.New("MAGMA_STALE_AFTER_MINUTES harus berupa angka minimal 1")
+	}
+	cfg.MagmaRefresh = time.Duration(refresh) * time.Second
+	cfg.MagmaStaleAfter = time.Duration(staleMin) * time.Minute
+	if cfg.MagmaStaleAfter <= cfg.MagmaRefresh {
+		return nil, errors.New("MAGMA_STALE_AFTER_MINUTES harus lebih besar dari MAGMA_REFRESH_SECONDS")
+	}
 	return cfg, nil
 }

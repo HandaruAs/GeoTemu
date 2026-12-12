@@ -1,18 +1,7 @@
 package magma
 
 import (
-	"context"
-	"encoding/json"
-	"errors"
-	"fmt"
-	"html"
-	"io"
-	"log"
 	"net/http"
-	"os"
-	"strconv"
-	"strings"
-	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -20,214 +9,121 @@ import (
 	"geotemu/backend/internal/platform"
 )
 
-type area struct {
-	name, code, lat, lng string
+type Handler struct {
+	svc *Service
 }
 
-var areas = map[string]area{
-	"raung":  {"Raung", "RAU", "-8.125", "113.98"},
-	"semeru": {"Semeru", "SMR", "-8.1077", "112.9223"},
+func NewHandler(svc *Service) *Handler { return &Handler{svc: svc} }
+
+// Routes memasang endpoint publik (tanpa login):
+//
+//	GET /magma/latest         kejadian terbaru: letusan, gempa, gerakan tanah
+//	GET /magma/levels         tingkat aktivitas semua gunung api
+//	GET /magma/areas/:slug    status gunung api dan letusan terbaru untuk satu area
+//
+// Setiap respons berbentuk {"data": ..., "meta": {"source", "disclaimer"}} dan
+// setiap dataset membawa fetched_at serta stale.
+func (h *Handler) Routes(api *gin.RouterGroup) {
+	g := api.Group("/magma")
+	g.GET("/latest", h.latest)
+	g.GET("/levels", h.levels)
+	g.GET("/areas/:slug", h.area)
 }
 
-type bulletin struct {
-	Kind           string             `json:"kind"`
-	Status         string             `json:"status"`
-	Recommendation string             `json:"rekomendasi"`
-	ReportDate     string             `json:"reportDate,omitempty"`
-	Radius         *radiusRestriction `json:"radius,omitempty"`
-	FetchedAt      time.Time          `json:"fetchedAt"`
-	Stale          bool               `json:"stale"`
+// Meta menyertai setiap respons data MAGMA (Ketentuan Teknis pasal 8 poin 1).
+type Meta struct {
+	Source     string `json:"source"`
+	Disclaimer string `json:"disclaimer"`
 }
 
-type entry struct {
-	value       bulletin
-	nextAttempt time.Time
-	failed      bool
+// Section adalah satu dataset beserta waktu pengambilan dan penanda kedaluwarsa.
+// Item bernilai null bila MAGMA tidak mencantumkan data (mis. tidak ada kejadian
+// letusan pada daftar).
+type Section[T any] struct {
+	FetchedAt string `json:"fetched_at"`
+	Stale     bool   `json:"stale"`
+	Item      T      `json:"item"`
 }
 
-type handler struct {
-	baseURL, token, tokenFile string
-	refresh, staleAfter       time.Duration
-	http                      *http.Client
-	mu                        sync.Mutex
-	cache                     map[string]entry
+func section[T any](s Snapshot[T]) *Section[T] {
+	return &Section[T]{FetchedAt: s.FetchedAt.UTC().Format(time.RFC3339), Stale: s.Stale, Item: s.Data}
 }
 
-func Register(api *gin.RouterGroup) {
-	baseURL := strings.TrimRight(os.Getenv("MAGMA_BASE_URL"), "/")
-	if baseURL == "" {
-		baseURL = "https://vsi.esdm.go.id/data/api"
+func sectionPtr[T any](s *Snapshot[T]) *Section[T] {
+	if s == nil {
+		return nil
 	}
-	tokenFile := os.Getenv("MAGMA_TOKEN_FILE")
-	if tokenFile == "" {
-		tokenFile = ".magma_token"
-	}
-	h := &handler{
-		baseURL: baseURL, token: strings.TrimSpace(os.Getenv("MAGMA_TOKEN")), tokenFile: tokenFile,
-		refresh:    duration("MAGMA_REFRESH_SECONDS", time.Second, 120, 3),
-		staleAfter: duration("MAGMA_STALE_AFTER_MINUTES", time.Minute, 15, 1),
-		http: &http.Client{
-			Timeout: 6 * time.Second,
-			CheckRedirect: func(*http.Request, []*http.Request) error {
-				return http.ErrUseLastResponse
-			},
-		},
-		cache: make(map[string]entry),
-	}
-	api.GET("/magma/:area", h.get)
+	return section(*s)
 }
 
-func duration(key string, unit time.Duration, fallback, minimum int64) time.Duration {
-	n, err := strconv.ParseInt(os.Getenv(key), 10, 32)
-	if err != nil || n < minimum {
-		n = fallback
-	}
-	return time.Duration(n) * unit
+func respond(c *gin.Context, data any) {
+	c.JSON(http.StatusOK, gin.H{"data": data, "meta": Meta{Source: SourceLabel, Disclaimer: Disclaimer}})
 }
 
-func (h *handler) get(c *gin.Context) {
-	slug := c.Param("area")
-	location, ok := areas[slug]
+func unavailable(c *gin.Context) {
+	platform.Fail(c, http.StatusServiceUnavailable, "magma_unavailable",
+		"Data MAGMA belum tersedia saat ini. Coba lagi beberapa saat.")
+}
+
+type latestData struct {
+	Eruption       *Section[*EruptionDTO] `json:"eruption"`
+	Earthquake     *Section[*QuakeDTO]    `json:"earthquake"`
+	GroundMovement *Section[*GroundDTO]   `json:"ground_movement"`
+}
+
+func (h *Handler) latest(c *gin.Context) {
+	var out latestData
+	if s, ok := h.svc.LatestEruption(); ok {
+		out.Eruption = section(s)
+	}
+	if s, ok := h.svc.LatestQuake(); ok {
+		out.Earthquake = section(s)
+	}
+	if s, ok := h.svc.LatestGround(); ok {
+		out.GroundMovement = section(s)
+	}
+	if out.Eruption == nil && out.Earthquake == nil && out.GroundMovement == nil {
+		unavailable(c)
+		return
+	}
+	respond(c, out)
+}
+
+func (h *Handler) levels(c *gin.Context) {
+	s, ok := h.svc.Levels()
 	if !ok {
-		platform.NotFound(c, "Kawasan MAGMA tidak tersedia.")
+		unavailable(c)
 		return
 	}
-	data := h.cached(c.Request.Context(), slug, location)
-	if data.FetchedAt.IsZero() {
-		platform.Fail(c, http.StatusServiceUnavailable, "magma_unavailable", "Data MAGMA sementara tidak tersedia.")
+	respond(c, section(s))
+}
+
+type volcanoRefDTO struct {
+	Code string `json:"code"`
+	Name string `json:"name"`
+}
+
+type areaData struct {
+	Slug           string                  `json:"slug"`
+	Volcano        volcanoRefDTO           `json:"volcano"`
+	Level          *Section[*AreaLevelDTO] `json:"level"`
+	LatestEruption *Section[*EruptionDTO]  `json:"latest_eruption"`
+}
+
+func (h *Handler) area(c *gin.Context) {
+	st, known := h.svc.Area(c.Param("slug"))
+	if !known {
+		platform.NotFound(c, "Wilayah tidak ditemukan.")
 		return
 	}
-	platform.OK(c, http.StatusOK, data)
-}
-
-func (h *handler) cached(ctx context.Context, slug string, location area) bulletin {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-
-	current := h.cache[slug]
-	if time.Now().After(current.nextAttempt) && ctx.Err() == nil {
-		// Cache refreshes independently of the browser that first requested the data.
-		value, err := h.fetch(context.WithoutCancel(ctx), location)
-		current.nextAttempt = time.Now().Add(h.refresh)
-		current.failed = err != nil
-		if err == nil {
-			value.FetchedAt = time.Now().UTC()
-			current.value = value
-		} else {
-			log.Printf("magma %s: %v", slug, err)
-		}
-		h.cache[slug] = current
+	if st.Level == nil && st.Eruption == nil {
+		unavailable(c)
+		return
 	}
-	data := current.value
-	data.Stale = current.failed || time.Since(data.FetchedAt) > h.staleAfter
-	return data
-}
-
-func (h *handler) fetch(ctx context.Context, location area) (bulletin, error) {
-	token := h.token
-	if token == "" {
-		if data, err := os.ReadFile(h.tokenFile); err == nil {
-			token = strings.TrimSpace(string(data))
-		}
-	}
-	if token != "" {
-		report, err := h.fetchReport(ctx, location, token)
-		if err == nil {
-			return report, nil
-		}
-		log.Printf("magma laporan %s: %v", location.code, err)
-	}
-
-	var response struct {
-		Data struct {
-			Volcano struct {
-				Name   string `json:"namobj"`
-				Remark string `json:"remark"`
-				Zone   int    `json:"indga"`
-			} `json:"volcano"`
-		} `json:"data"`
-	}
-	path := "/public/geohazard/my-location?lat=" + location.lat + "&lng=" + location.lng
-	if err := h.getJSON(ctx, path, "", &response); err != nil {
-		return bulletin{}, err
-	}
-	zone := response.Data.Volcano
-	if !strings.EqualFold(zone.Name, location.name) || zone.Zone < 1 || zone.Zone > 3 {
-		return bulletin{}, errors.New("zonasi tidak tersedia untuk kawasan ini")
-	}
-	return bulletin{
-		Kind: "zone", Status: fmt.Sprintf("KRB %s · %s", roman[zone.Zone], location.name),
-		Recommendation: html.UnescapeString(zone.Remark),
-	}, nil
-}
-
-var roman = [...]string{"", "I", "II", "III", "IV"}
-var levels = [...]string{"", "Normal", "Waspada", "Siaga", "Awas"}
-
-func (h *handler) fetchReport(ctx context.Context, location area, token string) (bulletin, error) {
-	var response struct {
-		Data []struct {
-			Volcano struct {
-				Code        string `json:"code"`
-				Status      int    `json:"status"`
-				Coordinates struct {
-					Lat float64 `json:"latitude"`
-					Lng float64 `json:"longitude"`
-				} `json:"koordinat"`
-			} `json:"gunung_api"`
-			Report struct {
-				Notice         string `json:"noticenumber"`
-				Date           string `json:"tanggal"`
-				Recommendation string `json:"rekomendasi"`
-			} `json:"laporan_terakhir"`
-		} `json:"data"`
-	}
-	if err := h.getJSON(ctx, "/v2/volcano/var/"+location.code, token, &response); err != nil {
-		return bulletin{}, err
-	}
-	var latest string
-	var result bulletin
-	for _, item := range response.Data {
-		level := item.Volcano.Status
-		if item.Volcano.Code != location.code || level < 1 || level > 4 || item.Report.Date == "" {
-			continue
-		}
-		order := item.Report.Date + "/" + item.Report.Notice
-		if order <= latest {
-			continue
-		}
-		latest = order
-		result = bulletin{
-			Kind: "report", Status: fmt.Sprintf("Level %s (%s)", roman[level], levels[level]),
-			Recommendation: html.UnescapeString(item.Report.Recommendation), ReportDate: item.Report.Date,
-		}
-		result.Radius = extractRadius(result.Recommendation, item.Volcano.Coordinates.Lat, item.Volcano.Coordinates.Lng)
-	}
-	if latest == "" {
-		return bulletin{}, errors.New("laporan tidak tersedia untuk kawasan ini")
-	}
-	return result, nil
-}
-
-func (h *handler) getJSON(ctx context.Context, path, token string, result any) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, h.baseURL+path, nil)
-	if err != nil {
-		return errors.New("URL MAGMA tidak valid")
-	}
-	req.Header.Set("Accept", "application/json")
-	if token != "" {
-		req.Header.Set("Authorization", "Bearer "+token)
-	}
-	resp, err := h.http.Do(req)
-	if err != nil {
-		return errors.New("koneksi ke MAGMA gagal")
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("MAGMA mengembalikan HTTP %d", resp.StatusCode)
-	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(result); err != nil {
-		return errors.New("respons MAGMA tidak valid")
-	}
-	return nil
+	respond(c, areaData{
+		Slug:           st.Area.Slug,
+		Volcano:        volcanoRefDTO{Code: st.Area.Code, Name: st.Area.Name},
+		Level:          sectionPtr(st.Level),
+		LatestEruption: sectionPtr(st.Eruption),
+	})
 }
