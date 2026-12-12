@@ -78,8 +78,7 @@
 }
 
 .geotemu-nav-link,
-.geotemu-nav-login,
-.geotemu-nav-menu button {
+.geotemu-nav-login {
   min-height: 40px;
   border-radius: 12px;
   font-size: 0.80rem;
@@ -120,19 +119,101 @@
 .geotemu-nav-login:hover { background: var(--geotemu-red-dark); }
 .geotemu-nav-login span { font-size: 1.1rem; line-height: 1; }
 
-.geotemu-nav-menu {
-  position: absolute;
-  inset: calc(100% + 12px) 0 auto auto;
-  min-width: 174px;
-  padding: 6px;
-  border-radius: 16px;
-  transform-origin: top right;
+.geotemu-nav-session-controls { display: flex; align-items: center; gap: 7px; }
+.geotemu-nav-role { cursor: default; }
+.geotemu-nav-role:hover { background: var(--geotemu-red); }
+.geotemu-nav-logout {
+  min-height: 38px;
+  padding: 0 10px;
+  border: 1px solid rgb(127 41 55 / 18%);
+  border-radius: 11px;
+  color: var(--geotemu-red-dark);
+  background: rgb(255 255 255 / 62%);
+  font-size: .78rem;
+  font-weight: 720;
 }
+.geotemu-nav-logout:hover { background: #fff; }
 
-.geotemu-nav-menu:not([hidden]) { display: grid; animation: geotemu-menu-in 150ms ease-out both; }
-.geotemu-nav-menu button { padding-inline: 10px; text-align: left; }
-.geotemu-nav-menu button:hover { color: var(--geotemu-red-dark); background: #fff; }
-.geotemu-nav-session { padding: 7px 10px; color: var(--geotemu-muted); font-size: .75rem; }
+.geotemu-login-overlay {
+  position: fixed;
+  z-index: 20;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: rgb(26 17 18 / 58%);
+  backdrop-filter: blur(5px);
+}
+.geotemu-login-dialog {
+  width: min(440px, 100%);
+  max-height: min(calc(100dvh - 36px), 720px);
+  overflow: auto;
+  padding: 20px;
+  border-radius: 22px;
+  animation: geotemu-menu-in 150ms ease-out both;
+}
+.geotemu-login-heading { display: flex; align-items: start; justify-content: space-between; gap: 16px; }
+.geotemu-login-heading h2 { margin: 0; color: var(--geotemu-ink); font-size: 1.35rem; font-weight: 820; }
+.geotemu-login-heading p { margin: 5px 0 0; color: var(--geotemu-muted); font-size: .88rem; }
+.geotemu-login-close {
+  display: grid;
+  flex: 0 0 36px;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  color: var(--geotemu-muted);
+  background: rgb(127 41 55 / 7%);
+  font-size: 1.5rem;
+  line-height: 1;
+}
+.geotemu-login-form { display: grid; gap: 12px; margin-top: 18px; }
+.geotemu-login-form label { display: grid; gap: 7px; color: var(--geotemu-ink); font-size: .86rem; font-weight: 720; }
+.geotemu-login-form input {
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 12px;
+  border: 1px solid rgb(127 41 55 / 24%);
+  border-radius: 11px;
+  color: var(--geotemu-ink);
+  background: rgb(255 255 255 / 88%);
+  font-size: .95rem;
+}
+.geotemu-password-field { position: relative; display: block; }
+.geotemu-password-field input { padding-right: 48px; }
+.geotemu-password-toggle {
+  position: absolute;
+  inset: 5px 6px 5px auto;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  border-radius: 8px;
+  color: var(--geotemu-muted);
+  background: transparent;
+}
+.geotemu-password-toggle:hover { color: var(--geotemu-red-dark); background: rgb(127 41 55 / 7%); }
+.geotemu-password-toggle:focus-visible { outline: 2px solid var(--geotemu-red-dark); outline-offset: 1px; }
+.geotemu-login-submit {
+  min-height: 45px;
+  border-radius: 12px;
+  color: #fff;
+  background: var(--geotemu-red);
+  font-weight: 780;
+}
+.geotemu-login-submit:hover { background: var(--geotemu-red-dark); }
+.geotemu-login-submit:disabled { cursor: wait; opacity: .7; }
+.geotemu-login-error { margin: 0; color: #a3162e; font-size: .84rem; }
+.geotemu-login-footer {
+  display: grid;
+  gap: 6px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid rgb(127 41 55 / 13%);
+  color: var(--geotemu-muted);
+  font-size: .78rem;
+}
+.geotemu-login-footer button { justify-self: start; color: var(--geotemu-red-dark); font-weight: 760; text-align: left; }
+.geotemu-login-footer button:hover { text-decoration: underline; }
 
 .geotemu-map-shell {
   position: relative;
@@ -337,12 +418,12 @@
   .geotemu-nav { grid-template-columns: auto minmax(0, 1fr) auto; }
   .geotemu-nav-links { justify-self: center; }
   .geotemu-nav-login { padding-inline: 6px; }
-  .geotemu-nav-login span { display: none; }
+  .geotemu-nav-user-icon { display: none; }
   .geotemu-map-tools-label { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .geotemu-map-panel, .geotemu-nav-menu:not([hidden]) { animation: none; }
+  .geotemu-map-panel, .geotemu-login-dialog { animation: none; }
   :is(.geotemu-nav, .geotemu-map-tools, .geotemu-map-panel) button:active { scale: 1; }
 }
 

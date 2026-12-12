@@ -36,6 +36,9 @@ function mapRoadReport(report, areaId) {
     catatan: report.description,
     updatedAt: report.status_updated_at,
     pelapor: report.reporter_name,
+    reporterLat: report.reporter_lat,
+    reporterLng: report.reporter_lng,
+    reporterAccuracyM: report.reporter_accuracy_m,
     namaFile: report.photo_available ? "Foto terlampir" : "",
     photoAvailable: report.photo_available,
     statusVerifikasi: report.status,
@@ -206,6 +209,7 @@ export default function App() {
 
   function handleLogoutRole() {
     clearAuthToken();
+    setSelectedCoords(null);
     setRelawanAccount(null);
     setKoordinatorAccount(null);
     setVolunteerTasks([]);
@@ -215,11 +219,18 @@ export default function App() {
   }
 
   function handleLoginSuccess(profile, accountRole) {
+    const roleByApiRole = { coordinator: "koordinator", volunteer: "relawan" };
+    const resolvedRole = accountRole ?? roleByApiRole[profile.user.role];
+    if (!resolvedRole) {
+      clearAuthToken();
+      setOperationError("Role akun tidak dikenali. Hubungi administrator.");
+      return;
+    }
     const account = accountFromProfile(profile);
     if (account.areaId) setSelectedArea(account.areaId);
-    if (accountRole === "relawan") setRelawanAccount(account);
-    if (accountRole === "koordinator") setKoordinatorAccount(account);
-    setRole(accountRole);
+    if (resolvedRole === "relawan") setRelawanAccount(account);
+    if (resolvedRole === "koordinator") setKoordinatorAccount(account);
+    setRole(resolvedRole);
     setOperationError("");
   }
 
@@ -448,6 +459,7 @@ export default function App() {
         loggedInRelawan={relawanAccount}
         loggedInKoordinator={koordinatorAccount}
         onLogoutRole={handleLogoutRole}
+        onLoginSuccess={handleLoginSuccess}
         magma={magma}
         notice={null}
         liveBulletin={liveBulletin}
@@ -480,6 +492,7 @@ export default function App() {
           loggedInRelawan={relawanAccount}
           loggedInKoordinator={koordinatorAccount}
           onLogoutRole={handleLogoutRole}
+          onLoginSuccess={handleLoginSuccess}
         />
 
         <MagmaBanner magma={magma} notice={null} fase={fase} />
@@ -508,6 +521,7 @@ export default function App() {
             accessRoutes={volunteerRoutes}
             onUpdateTugasStatus={handleUpdateTaskStatus}
             selectedCoords={selectedCoords}
+            onSelectCoords={setSelectedCoords}
             onSubmitLaporan={handleSubmitReport}
             areaId={selectedArea}
             mapSlot={

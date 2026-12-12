@@ -193,6 +193,8 @@ export default function KoordinatorGate({
             </label>
             <input
               type="email"
+              name="username"
+              autoComplete="username"
               required
               value={form.email}
               onChange={(e) => setForm({ ...form, email: e.target.value })}
@@ -206,6 +208,8 @@ export default function KoordinatorGate({
             </label>
             <input
               type="password"
+              name="password"
+              autoComplete="current-password"
               required
               value={form.password}
               onChange={(e) => setForm({ ...form, password: e.target.value })}
@@ -227,21 +231,21 @@ export default function KoordinatorGate({
               Masuk sebagai Koordinator
             </button>
           </div>
-        </form> : <form onSubmit={handleRegisterSubmit} className="mt-5 grid gap-3 sm:grid-cols-2">
-          <input required placeholder="Nama koordinator" value={registerForm.name} onChange={(event) => setRegisterForm({ ...registerForm, name: event.target.value })} className="rounded-xl border bg-slate-50 px-3 py-2 text-sm"/>
-          <input required type="email" placeholder="Email" value={registerForm.email} onChange={(event) => setRegisterForm({ ...registerForm, email: event.target.value })} className="rounded-xl border bg-slate-50 px-3 py-2 text-sm"/>
-          <input required placeholder="Telepon koordinator" value={registerForm.phone} onChange={(event) => setRegisterForm({ ...registerForm, phone: event.target.value })} className="rounded-xl border bg-slate-50 px-3 py-2 text-sm"/>
-          <input required minLength={8} type="password" placeholder="Kata sandi (min. 8 karakter)" value={registerForm.password} onChange={(event) => setRegisterForm({ ...registerForm, password: event.target.value })} className="rounded-xl border bg-slate-50 px-3 py-2 text-sm"/>
-          <select required value={registerForm.area} onChange={(event) => setRegisterForm({ ...registerForm, area: event.target.value })} className="rounded-xl border bg-slate-50 px-3 py-2 text-sm">
+        </form> : <form onSubmit={handleRegisterSubmit} className="mt-5 grid gap-3 sm:grid-cols-2" autoComplete="on">
+          <input required name="name" autoComplete="name" placeholder="Nama koordinator" value={registerForm.name} onChange={(event) => setRegisterForm({ ...registerForm, name: event.target.value })} className="rounded-xl border bg-slate-50 px-3 py-2 text-sm"/>
+          <input required type="email" name="email" autoComplete="email" placeholder="Email" value={registerForm.email} onChange={(event) => setRegisterForm({ ...registerForm, email: event.target.value })} className="rounded-xl border bg-slate-50 px-3 py-2 text-sm"/>
+          <input required type="tel" name="phone" autoComplete="tel" placeholder="Telepon koordinator" value={registerForm.phone} onChange={(event) => setRegisterForm({ ...registerForm, phone: event.target.value })} className="rounded-xl border bg-slate-50 px-3 py-2 text-sm"/>
+          <input required minLength={8} type="password" name="password" autoComplete="new-password" placeholder="Kata sandi (min. 8 karakter)" value={registerForm.password} onChange={(event) => setRegisterForm({ ...registerForm, password: event.target.value })} className="rounded-xl border bg-slate-50 px-3 py-2 text-sm"/>
+          <select required name="area" autoComplete="off" value={registerForm.area} onChange={(event) => setRegisterForm({ ...registerForm, area: event.target.value })} className="rounded-xl border bg-slate-50 px-3 py-2 text-sm">
             {wilayahList.map((area) => <option key={area.id} value={area.id}>{area.nama}</option>)}
           </select>
-          <input placeholder="Kode undangan (jika diminta)" value={registerForm.inviteCode} onChange={(event) => setRegisterForm({ ...registerForm, inviteCode: event.target.value })} className="rounded-xl border bg-slate-50 px-3 py-2 text-sm"/>
-          <input required placeholder="Nama posko" value={registerForm.poskoName} onChange={(event) => setRegisterForm({ ...registerForm, poskoName: event.target.value })} className="rounded-xl border bg-slate-50 px-3 py-2 text-sm"/>
-          <input required placeholder="Alamat posko" value={registerForm.poskoAddress} onChange={(event) => setRegisterForm({ ...registerForm, poskoAddress: event.target.value })} className="rounded-xl border bg-slate-50 px-3 py-2 text-sm"/>
-          <input placeholder="Telepon posko (opsional)" value={registerForm.poskoPhone} onChange={(event) => setRegisterForm({ ...registerForm, poskoPhone: event.target.value })} className="rounded-xl border bg-slate-50 px-3 py-2 text-sm"/>
+          <input name="invite-code" autoComplete="off" placeholder="Kode undangan (jika diminta)" value={registerForm.inviteCode} onChange={(event) => setRegisterForm({ ...registerForm, inviteCode: event.target.value })} className="rounded-xl border bg-slate-50 px-3 py-2 text-sm"/>
+          <input required name="organization" autoComplete="organization" placeholder="Nama posko" value={registerForm.poskoName} onChange={(event) => setRegisterForm({ ...registerForm, poskoName: event.target.value })} className="rounded-xl border bg-slate-50 px-3 py-2 text-sm"/>
+          <input required name="street-address" autoComplete="street-address" placeholder="Alamat posko" value={registerForm.poskoAddress} onChange={(event) => setRegisterForm({ ...registerForm, poskoAddress: event.target.value })} className="rounded-xl border bg-slate-50 px-3 py-2 text-sm"/>
+          <input type="tel" name="posko-phone" autoComplete="off" placeholder="Telepon posko (opsional)" value={registerForm.poskoPhone} onChange={(event) => setRegisterForm({ ...registerForm, poskoPhone: event.target.value })} className="rounded-xl border bg-slate-50 px-3 py-2 text-sm"/>
           <div className="grid grid-cols-2 gap-2">
-            <input required type="number" step="any" placeholder="Lintang posko" value={registerForm.lat} onChange={(event) => setRegisterForm({ ...registerForm, lat: event.target.value })} className="min-w-0 rounded-xl border bg-slate-50 px-3 py-2 text-sm"/>
-            <input required type="number" step="any" placeholder="Bujur posko" value={registerForm.lng} onChange={(event) => setRegisterForm({ ...registerForm, lng: event.target.value })} className="min-w-0 rounded-xl border bg-slate-50 px-3 py-2 text-sm"/>
+            <input required type="number" name="latitude" autoComplete="off" step="any" placeholder="Lintang posko" value={registerForm.lat} onChange={(event) => setRegisterForm({ ...registerForm, lat: event.target.value })} className="min-w-0 rounded-xl border bg-slate-50 px-3 py-2 text-sm"/>
+            <input required type="number" name="longitude" autoComplete="off" step="any" placeholder="Bujur posko" value={registerForm.lng} onChange={(event) => setRegisterForm({ ...registerForm, lng: event.target.value })} className="min-w-0 rounded-xl border bg-slate-50 px-3 py-2 text-sm"/>
           </div>
           {form.error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800 sm:col-span-2">{form.error}</p>}
           <button className="rounded-xl bg-red-600 px-4 py-2.5 text-xs font-bold text-white sm:col-span-2">Daftarkan koordinator dan posko</button>
@@ -484,7 +488,19 @@ export default function KoordinatorGate({
                     Pelapor: {lap.pelapor}
                     {lap.namaFile ? ` · File: ${lap.namaFile}` : ""}
                   </p>
-                  {lap.lat && lap.lng && <p className="mt-1 text-[11px] text-slate-500">Koordinat: {lap.lat.toFixed(5)}, {lap.lng.toFixed(5)}</p>}
+                  {Number.isFinite(lap.lat) && Number.isFinite(lap.lng) && (
+                    <p className="mt-1 text-[11px] text-slate-500">
+                      Titik jalan rusak: {lap.lat.toFixed(5)}, {lap.lng.toFixed(5)}
+                    </p>
+                  )}
+                  {Number.isFinite(lap.reporterLat) && Number.isFinite(lap.reporterLng) ? (
+                    <p className="mt-1 text-[11px] font-semibold text-sky-800">
+                      Posisi GPS relawan: {lap.reporterLat.toFixed(5)}, {lap.reporterLng.toFixed(5)}
+                      {Number.isFinite(lap.reporterAccuracyM) ? ` · akurasi ±${Math.round(lap.reporterAccuracyM)} m` : ""}
+                    </p>
+                  ) : (
+                    <p className="mt-1 text-[11px] text-slate-500">Posisi GPS relawan tidak tersedia.</p>
+                  )}
                   {lap.photoAvailable && (
                     <button type="button" onClick={() => handleViewReportPhoto(lap.id)} className="mt-2 rounded-lg border px-2.5 py-1.5 font-bold">
                       Lihat foto laporan

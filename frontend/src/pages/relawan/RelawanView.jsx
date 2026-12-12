@@ -1,8 +1,15 @@
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { apiRequest, setAuthToken } from "../../data/apiClient";
 
 const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const MAX_SIZE_BYTES = 2 * 1024 * 1024; // 2 MB
+
+function locationErrorMessage(error) {
+  if (error.code === 1) return "Izin lokasi ditolak. Aktifkan izin lokasi atau pilih titik secara manual.";
+  if (error.code === 2) return "GPS tidak tersedia. Isi koordinat manual atau pilih titik pada peta.";
+  if (error.code === 3) return "GPS terlalu lama merespons. Coba lagi atau pilih titik secara manual.";
+  return "Lokasi GPS tidak dapat dibaca. Pilih titik secara manual.";
+}
 
 export default function RelawanView({
   account,
@@ -12,6 +19,7 @@ export default function RelawanView({
   accessRoutes = [],
   onUpdateTugasStatus,
   selectedCoords,
+  onSelectCoords,
   onSubmitLaporan,
   mapSlot,
 }) {
@@ -47,6 +55,61 @@ export default function RelawanView({
     errorFile: "",
     sukses: "",
   });
+  const [reporterGps, setReporterGps] = useState(null);
+  const [gpsStatus, setGpsStatus] = useState("idle");
+  const [gpsMessage, setGpsMessage] = useState("");
+  const selectedCoordsRef = useRef(selectedCoords);
+  const accountId = account?.id;
+
+  useEffect(() => {
+    selectedCoordsRef.current = selectedCoords;
+  }, [selectedCoords]);
+
+  const requestReporterGps = useCallback(() => {
+    if (!navigator.geolocation) {
+      setReporterGps(null);
+      setGpsStatus("error");
+      setGpsMessage("Perangkat atau browser ini tidak mendukung GPS. Isi koordinat manual atau pilih titik pada peta.");
+      return;
+    }
+
+    setReporterGps(null);
+    setGpsStatus("loading");
+    setGpsMessage("");
+    try {
+      navigator.geolocation.getCurrentPosition(
+        ({ coords }) => {
+          const location = {
+            lat: coords.latitude,
+            lng: coords.longitude,
+            accuracy: coords.accuracy,
+          };
+          if (!Number.isFinite(location.lat) || !Number.isFinite(location.lng)) {
+            setGpsStatus("error");
+            setGpsMessage("Koordinat GPS tidak valid. Pilih titik secara manual.");
+            return;
+          }
+          setReporterGps(location);
+          setGpsStatus("success");
+          if (!selectedCoordsRef.current) {
+            onSelectCoords?.({ lat: location.lat, lng: location.lng });
+          }
+        },
+        (error) => {
+          setGpsStatus("error");
+          setGpsMessage(locationErrorMessage(error));
+        },
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },
+      );
+    } catch {
+      setGpsStatus("error");
+      setGpsMessage("GPS tidak dapat diakses. Pilih titik secara manual.");
+    }
+  }, [onSelectCoords]);
+
+  useEffect(() => {
+    if (accountId) requestReporterGps();
+  }, [accountId, requestReporterGps]);
 
   async function handleLoginSubmit(e) {
     e.preventDefault();
@@ -139,6 +202,13 @@ export default function RelawanView({
     formData.set("lng", String(selectedCoords.lng));
     formData.set("severity", { Ringan: "light", Sedang: "moderate", Terputus: "severed" }[laporan.tingkat]);
     formData.set("description", laporan.catatan);
+    if (reporterGps) {
+      formData.set("reporter_lat", String(reporterGps.lat));
+      formData.set("reporter_lng", String(reporterGps.lng));
+      if (Number.isFinite(reporterGps.accuracy)) {
+        formData.set("reporter_accuracy_m", String(reporterGps.accuracy));
+      }
+    }
     if (laporan.accessRouteId) formData.set("access_route_id", laporan.accessRouteId);
     if (laporan.file) formData.set("photo", laporan.file);
     try {
@@ -155,6 +225,14 @@ export default function RelawanView({
     } catch (error) {
       setLaporan((prev) => ({ ...prev, sukses: "", errorFile: error.message }));
     }
+  }
+
+  function updateReportCoordinate(axis, rawValue) {
+    const value = rawValue === "" ? null : Number(rawValue);
+    onSelectCoords?.({
+      lat: axis === "lat" ? value : selectedCoords?.lat ?? null,
+      lng: axis === "lng" ? value : selectedCoords?.lng ?? null,
+    });
   }
 
   // Belum login sebagai akun relawan
@@ -484,13 +562,59 @@ export default function RelawanView({
             Form Laporan Kondisi Jalan & Unggah File
           </h3>
 
-          <div className="rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-2 text-xs text-amber-950">
-            Titik koordinat:{" "}
-            <strong>
+          <div className="space-y-2 rounded-xl border border-sky-200 bg-sky-50/70 px-3.5 py-3 text-xs text-sky-950">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="font-bold">Posisi GPS relawan</p>
+              <button type="button" onClick={requestReporterGps} disabled={gpsStatus === "loading"}
+                className="rounded-lg border border-sky-300 bg-white px-2.5 py-1.5 font-bold text-sky-900 disabled:cursor-wait disabled:opacity-60">
+                {gpsStatus === "loading" ? "Mencari GPS…" : reporterGps ? "Perbarui GPS" : "Coba GPS lagi"}
+              </button>
+            </div>
+            {reporterGps ? (
+              <p>
+                {reporterGps.lat.toFixed(5)}, {reporterGps.lng.toFixed(5)}
+                {Number.isFinite(reporterGps.accuracy) ? ` · akurasi ±${Math.round(reporterGps.accuracy)} m` : ""}
+                {" · "}posisi ini dikirim ke koordinator bersama laporan.
+              </p>
+            ) : (
+              <p>{gpsStatus === "loading" ? "Sedang mengambil lokasi perangkat…" : "GPS belum tersedia. Kamu tetap dapat menentukan titik laporan secara manual."}</p>
+            )}
+            {gpsMessage && <p role="status" className="text-amber-800">{gpsMessage}</p>}
+          </div>
+
+          <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-3 text-xs text-amber-950">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="font-bold">Titik jalan rusak</p>
+              {reporterGps && (
+                <button type="button" onClick={() => onSelectCoords?.({ lat: reporterGps.lat, lng: reporterGps.lng })}
+                  className="rounded-lg border border-amber-300 bg-white px-2.5 py-1.5 font-bold text-amber-900">
+                  Gunakan titik GPS
+                </button>
+              )}
+            </div>
+            <p>
               {Number.isFinite(selectedCoords?.lat) && Number.isFinite(selectedCoords?.lng)
                 ? `${selectedCoords.lat.toFixed(5)}, ${selectedCoords.lng.toFixed(5)}`
-                : "Klik pada peta di atas untuk memilih titik"}
-            </strong>
+                : "Belum dipilih"}
+            </p>
+            <p>Klik titik pada peta atau isi koordinat di bawah untuk melaporkan lokasi jalan yang berbeda dari posisi GPS-mu.</p>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <label className="grid gap-1 font-semibold">
+                Lintang
+                <input type="number" min="-90" max="90" step="any" value={Number.isFinite(selectedCoords?.lat) ? selectedCoords.lat : ""}
+                  onChange={(event) => updateReportCoordinate("lat", event.target.value)}
+                  className="min-w-0 rounded-lg border border-amber-200 bg-white px-2.5 py-2 text-sm font-normal text-slate-900" />
+              </label>
+              <label className="grid gap-1 font-semibold">
+                Bujur
+                <input type="number" min="-180" max="180" step="any" value={Number.isFinite(selectedCoords?.lng) ? selectedCoords.lng : ""}
+                  onChange={(event) => updateReportCoordinate("lng", event.target.value)}
+                  className="min-w-0 rounded-lg border border-amber-200 bg-white px-2.5 py-2 text-sm font-normal text-slate-900" />
+              </label>
+            </div>
+            {Number.isFinite(selectedCoords?.lat) && Number.isFinite(selectedCoords?.lng) && (
+              <p className="font-semibold">Titik laporan siap dikirim ke koordinator.</p>
+            )}
           </div>
 
           <input
