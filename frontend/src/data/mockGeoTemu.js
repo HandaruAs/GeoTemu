@@ -2,12 +2,16 @@ export const WILAYAH_LIST = [
   {
     id: "raung",
     nama: "Kawasan Gunung Raung — Jember/Bondowoso",
+    gunung: "Gunung Raung",
+    lokasi: "Jember dan Bondowoso, Jawa Timur",
     center: [-8.125, 113.98],
     zoom: 12,
   },
   {
     id: "semeru",
     nama: "Kawasan Gunung Semeru — Lumajang",
+    gunung: "Gunung Semeru",
+    lokasi: "Lumajang, Jawa Timur",
     center: [-8.1077, 112.9223],
     zoom: 12,
   },

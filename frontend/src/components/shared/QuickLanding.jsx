@@ -29,7 +29,7 @@ export default function QuickLanding({ magma, onEnterApp }) {
       <main className="relative z-10 mx-auto my-auto max-w-2xl text-center">
         <div className="inline-flex items-center gap-2 rounded-full border border-amber-300 bg-amber-50/95 px-3.5 py-1 text-xs font-semibold text-amber-950 shadow-2xs">
           <span className="h-2 w-2 rounded-full bg-red-600" />
-          Status Terpantau: {magma?.status || "Aktif"}
+          {magma?.status}
         </div>
 
         <h1 className="mt-4 text-3xl font-extrabold tracking-tight text-slate-900 sm:text-5xl">

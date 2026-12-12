@@ -2,9 +2,9 @@ export default function MasyarakatView({
   fase,
   setFase,
   poskoList,
+  poskosLoaded,
+  poskosError,
   jalanRusakList,
-  magma,
-  mapSlot,
 }) {
   const jalurAmanSemua = poskoList.flatMap((p) =>
     (p.jalurAman || []).map((jalur, idx) => ({
@@ -15,23 +15,12 @@ export default function MasyarakatView({
   );
 
   return (
-    <div className="grid items-start gap-5 lg:grid-cols-12">
-      {/* Kolom Kiri: Peta Tetap Menempel Saat Halaman Di-scroll */}
-      <div className="lg:sticky lg:top-5 lg:col-span-8 lg:self-start">
-        {mapSlot}
-      </div>
-
-      {/* Kolom Kanan: Informasi Bergulir ke Bawah */}
-      <div className="space-y-4 lg:col-span-4">
+    <div className="space-y-3">
         {/* Situasi Kejadian */}
-        <div className="rounded-2xl border border-slate-200/90 bg-white/95 p-5 shadow-2xs">
+        <div className="geotemu-map-card">
           <h2 className="text-base font-extrabold text-slate-900">
             Situasi Kejadian
           </h2>
-          <p className="mt-1 text-xs leading-relaxed text-slate-500 sm:text-sm">
-            Pilih kondisi yang sedang berlangsung di kawasan.
-          </p>
-
           <div className="mt-3.5 grid grid-cols-3 gap-1.5 rounded-xl bg-slate-100 p-1 text-xs font-bold sm:text-sm">
             {[
               { id: "sebelum", label: "Sebelum" },
@@ -41,6 +30,7 @@ export default function MasyarakatView({
               <button
                 key={item.id}
                 type="button"
+                aria-pressed={fase === item.id}
                 onClick={() => setFase(item.id)}
                 className={`cursor-pointer rounded-lg py-2 transition ${
                   fase === item.id
@@ -53,35 +43,22 @@ export default function MasyarakatView({
             ))}
           </div>
 
-          {magma && (
-            <div className="mt-4 rounded-xl border border-slate-200/80 bg-slate-50/90 p-3.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-slate-900 sm:text-sm">
-                  Kabar Terbaru
-                </span>
-                <span className="text-xs text-slate-500">{magma.updatedAt}</span>
-              </div>
-              <p className="mt-1.5 text-xs leading-relaxed text-slate-700 sm:text-sm">
-                {fase === "saat"
-                  ? magma.catatanSaatKejadian || magma.rekomendasi
-                  : fase === "setelah"
-                  ? magma.catatanPascaKejadian || magma.rekomendasi
-                  : magma.rekomendasi}
-              </p>
-            </div>
-          )}
         </div>
 
         {/* Status Posko */}
-        <div className="rounded-2xl border border-slate-200/90 bg-white/95 p-5 shadow-2xs">
+        <div className="geotemu-map-card">
           <div className="flex items-center justify-between">
             <h3 className="text-base font-extrabold text-slate-900">Status Posko</h3>
-            <span className="text-xs font-semibold text-slate-500">
+            {poskosLoaded && <span className="text-xs font-semibold text-slate-500">
               {poskoList.length} posko
-            </span>
+            </span>}
           </div>
 
           <div className="mt-3.5 space-y-3">
+            {!poskosLoaded && <p role="status" className="text-sm text-slate-600">{poskosError ? "Daftar posko sementara tidak tersedia." : "Memuat daftar posko…"}</p>}
+            {poskosLoaded && poskoList.length === 0 && (
+              <p className="text-sm text-slate-500">Belum ada posko terdaftar di kawasan ini.</p>
+            )}
             {poskoList.map((posko) => (
               <div
                 key={posko.id}
@@ -110,11 +87,11 @@ export default function MasyarakatView({
         </div>
 
         {/* Jalur Aman dan Jalan Rusak Terverifikasi */}
-        <div className="rounded-2xl border border-slate-200/90 bg-white/95 p-5 shadow-2xs">
+        {(jalurAmanSemua.length > 0 || fase !== "sebelum") && <div className="geotemu-map-card">
           <h3 className="text-base font-extrabold text-slate-900">
             {fase === "sebelum"
               ? "Jalur Menuju Posko"
-              : "Jalur Aman dan Jalan Rusak Terverifikasi"}
+              : "Akses dan Jalan Rusak Terverifikasi"}
           </h3>
 
           <div className="mt-3.5 space-y-2.5">
@@ -130,7 +107,7 @@ export default function MasyarakatView({
                   Menuju {item.poskoNama} ·{" "}
                   {fase === "sebelum"
                     ? "Kondisi normal"
-                    : "Aman tanpa laporan kerusakan"}
+                    : "Belum ada laporan kerusakan"}
                 </p>
               </div>
             ))}
@@ -172,8 +149,7 @@ export default function MasyarakatView({
               )}
             </div>
           )}
-        </div>
-      </div>
+        </div>}
     </div>
   );
 }

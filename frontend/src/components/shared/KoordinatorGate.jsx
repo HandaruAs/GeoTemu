@@ -1,4 +1,5 @@
 import { cloneElement, useState } from "react";
+import RouteRecommendation from "./RouteRecommendation";
 
 const AKUN_KOORDINATOR = {
   nama: "Koordinator Posko Terpadu",
@@ -57,6 +58,7 @@ export default function KoordinatorGate({
   const [peranRelawan, setPeranRelawan] = useState({});
   const [tugasBaru, setTugasBaru] = useState({ judul: "", rutePilihan: "", lat: "", lng: "" });
   const [routeCoords, setRouteCoords] = useState([]);
+  const [recommendedRoute, setRecommendedRoute] = useState(null);
   const [targetCoords, setTargetCoords] = useState(null);
   const [panggilan, setPanggilan] = useState({ peran: "Semua Peran", pesan: "" });
   const [incidentDraft, setIncidentDraft] = useState({ judul: "", jenis: "Erupsi", catatan: "" });
@@ -222,9 +224,16 @@ export default function KoordinatorGate({
               </button>
             </div>
           </div>
+          <RouteRecommendation
+            area={selectedArea}
+            selectedCoords={selectedCoords}
+            roads={jalanData}
+            onRoute={setRecommendedRoute}
+          />
           {mapSlot &&
             cloneElement(mapSlot, {
               routeCoords,
+              recommendedRoute: recommendedRoute?.area === selectedArea ? recommendedRoute : null,
               targetCoords,
               allowPick: true,
               heightClass: "h-[430px] lg:h-[500px]",
