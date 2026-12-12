@@ -1,11 +1,6 @@
-import { cloneElement, useState } from "react";
+import { cloneElement, useEffect, useState } from "react";
 import RouteRecommendation from "./RouteRecommendation";
-
-const AKUN_KOORDINATOR = {
-  nama: "Koordinator Posko Terpadu",
-  email: "koordinator@geotemu.id",
-  kodeAkses: "POSKO-2026",
-};
+import { apiBlob, apiRequest, setAuthToken } from "../../data/apiClient";
 
 function haversineKm(from, to) {
   if (!from?.lat || !from?.lng || !to?.lat || !to?.lng) return null;
@@ -25,7 +20,6 @@ export default function KoordinatorGate({
   account,
   onLoginSuccess,
   onLogout,
-  notifications = [],
   laporanMasuk = [],
   relawanDaftar = [],
   poskoList = [],
@@ -35,11 +29,8 @@ export default function KoordinatorGate({
   onReviewReport,
   onReviewVolunteer,
   onUpdatePosko,
-  onAddPosko,
   onAddTugas,
-  onUpdateBahaya,
   onCreateRegistrationLink,
-  registrationLink,
   mapSlot,
   jalanData = [],
   incidents = [],
@@ -47,24 +38,44 @@ export default function KoordinatorGate({
   onCreateIncident,
   onCloseIncident,
   onUpdateJalanStatus,
-  onPanggilRelawan,
+  onSaveRoute,
+  onSaveTarget,
+  tasks = [],
+  accessRoutes = [],
+  targetLocations = [],
 }) {
   const [form, setForm] = useState({
-    email: AKUN_KOORDINATOR.email,
-    kodeAkses: "POSKO-2026",
+    email: "",
+    password: "",
     error: "",
   });
-  const [poskoBaru, setPoskoBaru] = useState({ nama: "", lokasi: "", kontak: "", stok: "", lat: "", lng: "" });
+  const [authMode, setAuthMode] = useState("login");
+  const [registerForm, setRegisterForm] = useState({
+    name: "",
+    email: "",
+    phone: "",
+    password: "",
+    inviteCode: "",
+    area: selectedArea,
+    poskoName: "",
+    poskoAddress: "",
+    poskoPhone: "",
+    lat: "",
+    lng: "",
+  });
+  const [poskoDraft, setPoskoDraft] = useState({});
+  const [generatedRegistrationLink, setGeneratedRegistrationLink] = useState("");
+  const [registrationLinkError, setRegistrationLinkError] = useState("");
+  const [photoPreview, setPhotoPreview] = useState(null);
+  const [photoError, setPhotoError] = useState("");
   const [peranRelawan, setPeranRelawan] = useState({});
-  const [tugasBaru, setTugasBaru] = useState({ judul: "", rutePilihan: "", lat: "", lng: "" });
+  const [tugasBaru, setTugasBaru] = useState({ judul: "", rutePilihan: "", lat: "", lng: "", neededCount: "1", volunteerIds: [], incidentId: "" });
   const [routeCoords, setRouteCoords] = useState([]);
+  const [routeDraft, setRouteDraft] = useState({ name: "", kind: "main" });
+  const [targetName, setTargetName] = useState("");
   const [recommendedRoute, setRecommendedRoute] = useState(null);
   const [targetCoords, setTargetCoords] = useState(null);
-  const [panggilan, setPanggilan] = useState({ peran: "Semua Peran", pesan: "" });
   const [incidentDraft, setIncidentDraft] = useState({ judul: "", jenis: "Erupsi", catatan: "" });
-  const [bahayaDraft, setBahayaDraft] = useState(null);
-  const bahayaBaru = bahayaDraft?.areaId === selectedArea ? bahayaDraft : { status: magma?.status || "", rekomendasi: magma?.rekomendasi || "", catatanSaatKejadian: magma?.catatanSaatKejadian || "", catatanPascaKejadian: magma?.catatanPascaKejadian || "" };
-  const setBahayaBaru = (next) => setBahayaDraft({ ...next, areaId: selectedArea });
   const tugasTarget = {
     lat: Number(tugasBaru.lat),
     lng: Number(tugasBaru.lng),
@@ -81,20 +92,81 @@ export default function KoordinatorGate({
     .filter((jalan) => jalan.jarakKm !== null)
     .sort((a, b) => a.jarakKm - b.jarakKm)[0];
 
-  function handleSubmit(e) {
+  useEffect(() => () => {
+    if (photoPreview?.url) URL.revokeObjectURL(photoPreview.url);
+  }, [photoPreview]);
+
+  async function handleViewReportPhoto(reportId) {
+    setPhotoError("");
+    try {
+      const blob = await apiBlob(`/api/coordinator/road-reports/${reportId}/photo`);
+      setPhotoPreview({ id: reportId, url: URL.createObjectURL(blob) });
+    } catch (error) {
+      setPhotoError(error.message);
+    }
+  }
+
+  async function handleSubmit(e) {
     e.preventDefault();
-    if (!form.email.trim() || !form.kodeAkses.trim()) {
-      setForm((prev) => ({
-        ...prev,
-        error: "Isi email dan kode akses koordinator terlebih dahulu.",
-      }));
+    try {
+      const session = await apiRequest("/api/auth/login", {
+        method: "POST",
+        body: { email: form.email, password: form.password },
+      });
+      if (session.user.role !== "coordinator") {
+        setForm((prev) => ({ ...prev, error: "Akun ini bukan akun koordinator." }));
+        return;
+      }
+      setAuthToken(session.token);
+      setForm((prev) => ({ ...prev, error: "" }));
+      onLoginSuccess(session);
+    } catch (error) {
+      setForm((prev) => ({ ...prev, error: error.message }));
+    }
+  }
+
+  async function handleRegisterSubmit(event) {
+    event.preventDefault();
+    const latEmpty = registerForm.lat === "";
+    const lngEmpty = registerForm.lng === "";
+    if (latEmpty !== lngEmpty) {
+      setForm((current) => ({ ...current, error: "Isi koordinat lintang dan bujur bersamaan, atau kosongkan keduanya." }));
       return;
     }
-    setForm((prev) => ({ ...prev, error: "" }));
-    onLoginSuccess({
-      nama: AKUN_KOORDINATOR.nama,
-      email: form.email.trim(),
-    });
+    try {
+      const session = await apiRequest("/api/auth/register/coordinator", {
+        method: "POST",
+        body: {
+          name: registerForm.name,
+          email: registerForm.email,
+          phone: registerForm.phone,
+          password: registerForm.password,
+          invite_code: registerForm.inviteCode,
+          area: registerForm.area,
+          posko: {
+            name: registerForm.poskoName,
+            address: registerForm.poskoAddress,
+            phone: registerForm.poskoPhone,
+            lat: Number(registerForm.lat),
+            lng: Number(registerForm.lng),
+          },
+        },
+      });
+      setAuthToken(session.token);
+      setForm((current) => ({ ...current, error: "" }));
+      onLoginSuccess(session);
+    } catch (error) {
+      setForm((current) => ({ ...current, error: error.message }));
+    }
+  }
+
+  async function handleCreateRegistrationLink() {
+    setRegistrationLinkError("");
+    try {
+      setGeneratedRegistrationLink(await onCreateRegistrationLink?.());
+    } catch (error) {
+      setRegistrationLinkError(error.message);
+    }
   }
 
   if (!account) {
@@ -110,7 +182,11 @@ export default function KoordinatorGate({
           Akses khusus koordinator posko untuk memantau notifikasi progres tugas relawan, memverifikasi laporan jalan rusak, dan mengelola posko.
         </p>
 
-        <form onSubmit={handleSubmit} className="mt-5 space-y-3.5">
+        <div className="mt-5 flex gap-2">
+          <button type="button" onClick={() => { setAuthMode("login"); setForm({ ...form, error: "" }); }} className={`rounded-lg px-3 py-2 text-xs font-bold ${authMode === "login" ? "bg-red-600 text-white" : "bg-slate-100 text-slate-700"}`}>Masuk</button>
+          <button type="button" onClick={() => { setAuthMode("register"); setForm({ ...form, error: "" }); }} className={`rounded-lg px-3 py-2 text-xs font-bold ${authMode === "register" ? "bg-red-600 text-white" : "bg-slate-100 text-slate-700"}`}>Daftarkan koordinator & posko</button>
+        </div>
+        {authMode === "login" ? <form onSubmit={handleSubmit} className="mt-5 space-y-3.5">
           <div>
             <label className="block text-[11px] font-bold tracking-wider text-slate-600 uppercase">
               EMAIL KOORDINATOR
@@ -126,13 +202,13 @@ export default function KoordinatorGate({
 
           <div>
             <label className="block text-[11px] font-bold tracking-wider text-slate-600 uppercase">
-              KODE AKSES POSKO
+              KATA SANDI
             </label>
             <input
               type="password"
               required
-              value={form.kodeAkses}
-              onChange={(e) => setForm({ ...form, kodeAkses: e.target.value })}
+              value={form.password}
+              onChange={(e) => setForm({ ...form, password: e.target.value })}
               className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm outline-none focus:border-red-500 focus:bg-white"
             />
           </div>
@@ -150,15 +226,26 @@ export default function KoordinatorGate({
             >
               Masuk sebagai Koordinator
             </button>
-            <button
-              type="button"
-              onClick={() => onLoginSuccess(AKUN_KOORDINATOR)}
-              className="cursor-pointer rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
-            >
-              Masuk Cepat Koordinator
-            </button>
           </div>
-        </form>
+        </form> : <form onSubmit={handleRegisterSubmit} className="mt-5 grid gap-3 sm:grid-cols-2">
+          <input required placeholder="Nama koordinator" value={registerForm.name} onChange={(event) => setRegisterForm({ ...registerForm, name: event.target.value })} className="rounded-xl border bg-slate-50 px-3 py-2 text-sm"/>
+          <input required type="email" placeholder="Email" value={registerForm.email} onChange={(event) => setRegisterForm({ ...registerForm, email: event.target.value })} className="rounded-xl border bg-slate-50 px-3 py-2 text-sm"/>
+          <input required placeholder="Telepon koordinator" value={registerForm.phone} onChange={(event) => setRegisterForm({ ...registerForm, phone: event.target.value })} className="rounded-xl border bg-slate-50 px-3 py-2 text-sm"/>
+          <input required minLength={8} type="password" placeholder="Kata sandi (min. 8 karakter)" value={registerForm.password} onChange={(event) => setRegisterForm({ ...registerForm, password: event.target.value })} className="rounded-xl border bg-slate-50 px-3 py-2 text-sm"/>
+          <select required value={registerForm.area} onChange={(event) => setRegisterForm({ ...registerForm, area: event.target.value })} className="rounded-xl border bg-slate-50 px-3 py-2 text-sm">
+            {wilayahList.map((area) => <option key={area.id} value={area.id}>{area.nama}</option>)}
+          </select>
+          <input placeholder="Kode undangan (jika diminta)" value={registerForm.inviteCode} onChange={(event) => setRegisterForm({ ...registerForm, inviteCode: event.target.value })} className="rounded-xl border bg-slate-50 px-3 py-2 text-sm"/>
+          <input required placeholder="Nama posko" value={registerForm.poskoName} onChange={(event) => setRegisterForm({ ...registerForm, poskoName: event.target.value })} className="rounded-xl border bg-slate-50 px-3 py-2 text-sm"/>
+          <input required placeholder="Alamat posko" value={registerForm.poskoAddress} onChange={(event) => setRegisterForm({ ...registerForm, poskoAddress: event.target.value })} className="rounded-xl border bg-slate-50 px-3 py-2 text-sm"/>
+          <input placeholder="Telepon posko (opsional)" value={registerForm.poskoPhone} onChange={(event) => setRegisterForm({ ...registerForm, poskoPhone: event.target.value })} className="rounded-xl border bg-slate-50 px-3 py-2 text-sm"/>
+          <div className="grid grid-cols-2 gap-2">
+            <input required type="number" step="any" placeholder="Lintang posko" value={registerForm.lat} onChange={(event) => setRegisterForm({ ...registerForm, lat: event.target.value })} className="min-w-0 rounded-xl border bg-slate-50 px-3 py-2 text-sm"/>
+            <input required type="number" step="any" placeholder="Bujur posko" value={registerForm.lng} onChange={(event) => setRegisterForm({ ...registerForm, lng: event.target.value })} className="min-w-0 rounded-xl border bg-slate-50 px-3 py-2 text-sm"/>
+          </div>
+          {form.error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800 sm:col-span-2">{form.error}</p>}
+          <button className="rounded-xl bg-red-600 px-4 py-2.5 text-xs font-bold text-white sm:col-span-2">Daftarkan koordinator dan posko</button>
+        </form>}
       </div>
     );
   }
@@ -224,6 +311,30 @@ export default function KoordinatorGate({
               </button>
             </div>
           </div>
+          <div className="mb-3 grid gap-2 sm:grid-cols-2">
+            <input
+              value={targetName}
+              onChange={(event) => setTargetName(event.target.value)}
+              placeholder="Nama titik sasaran"
+              className="rounded-lg border p-2 text-sm"
+            />
+            <button
+              type="button"
+              disabled={!targetCoords || !targetName.trim()}
+              onClick={async () => {
+                const saved = await onSaveTarget?.({
+                  name: targetName.trim(),
+                  notes: "",
+                  lat: targetCoords.lat,
+                  lng: targetCoords.lng,
+                });
+                if (saved) setTargetName("");
+              }}
+              className="rounded-lg border border-violet-300 bg-violet-50 px-3 py-2 text-xs font-bold text-violet-900 disabled:opacity-50"
+            >
+              Simpan sasaran ke backend
+            </button>
+          </div>
           <RouteRecommendation
             area={selectedArea}
             selectedCoords={selectedCoords}
@@ -238,6 +349,47 @@ export default function KoordinatorGate({
               allowPick: true,
               heightClass: "h-[430px] lg:h-[500px]",
             })}
+          <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_auto_auto]">
+            <input
+              value={routeDraft.name}
+              onChange={(event) => setRouteDraft({ ...routeDraft, name: event.target.value })}
+              placeholder="Nama jalur yang ditandai"
+              className="rounded-lg border p-2 text-sm"
+            />
+            <select
+              value={routeDraft.kind}
+              onChange={(event) => setRouteDraft({ ...routeDraft, kind: event.target.value })}
+              className="rounded-lg border p-2 text-sm"
+            >
+              <option value="main">Jalur utama</option>
+              <option value="alternative">Jalur alternatif</option>
+            </select>
+            <button
+              type="button"
+              disabled={routeCoords.length < 2 || !routeDraft.name.trim()}
+              onClick={async () => {
+                const saved = await onSaveRoute?.({
+                  name: routeDraft.name.trim(),
+                  kind: routeDraft.kind,
+                  description: "",
+                  geometry: {
+                    type: "LineString",
+                    coordinates: routeCoords.map(([lat, lng]) => [lng, lat]),
+                  },
+                });
+                if (saved) {
+                  setRouteDraft({ name: "", kind: "main" });
+                  setRouteCoords([]);
+                }
+              }}
+              className="rounded-lg bg-blue-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50"
+            >
+              Simpan jalur ke backend
+            </button>
+          </div>
+          <div className="mt-2 text-xs text-slate-500">
+            Jalur tersimpan: {accessRoutes.length} · Titik sasaran tersimpan: {targetLocations.length}
+          </div>
         </section>
 
         <section className="space-y-4 lg:col-span-4">
@@ -245,10 +397,11 @@ export default function KoordinatorGate({
             <h3 className="font-extrabold">Incident</h3>
             <form
               className="mt-3 space-y-2"
-              onSubmit={(event) => {
+              onSubmit={async (event) => {
                 event.preventDefault();
-                onCreateIncident?.(incidentDraft);
-                setIncidentDraft({ judul: "", jenis: "Erupsi", catatan: "" });
+                if (await onCreateIncident?.(incidentDraft)) {
+                  setIncidentDraft({ judul: "", jenis: "Erupsi", catatan: "" });
+                }
               }}
             >
               <input required value={incidentDraft.judul} onChange={(event) => setIncidentDraft({ ...incidentDraft, judul: event.target.value })} placeholder="Nama incident" className="w-full rounded-lg border p-2 text-sm" />
@@ -279,68 +432,23 @@ export default function KoordinatorGate({
             </div>
           </div>
 
-          <div className="rounded-2xl border border-slate-200 bg-white p-5">
-            <h3 className="font-extrabold">Panggil Relawan</h3>
-            <form
-              className="mt-3 space-y-2"
-              onSubmit={(event) => {
-                event.preventDefault();
-                onPanggilRelawan?.(panggilan.peran, panggilan.pesan);
-              }}
-            >
-              <select value={panggilan.peran} onChange={(event) => setPanggilan({ ...panggilan, peran: event.target.value })} className="w-full rounded-lg border p-2 text-sm">
-                <option>Semua Peran</option>
-                <option>Logistik & Distribusi</option>
-                <option>Asesmen Lapangan & Jalur</option>
-                <option>Medis & Pertolongan Pertama</option>
-                <option>Dapur Umum & Posko</option>
-              </select>
-              <textarea required value={panggilan.pesan} onChange={(event) => setPanggilan({ ...panggilan, pesan: event.target.value })} placeholder="Pesan panggilan" className="w-full rounded-lg border p-2 text-sm" />
-              <button className="rounded-lg bg-slate-900 px-3 py-2 text-xs font-bold text-white">Panggil Berdasarkan Peran</button>
-            </form>
-          </div>
         </section>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-12">
-        {/* Notifikasi Perubahan Status Tugas Relawan */}
         <div className="rounded-2xl border border-slate-200/90 bg-white/95 p-5 shadow-2xs lg:col-span-6">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-extrabold text-slate-900">
-              Notifikasi Update Status Tugas Relawan
-            </h3>
-            <span className="rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-bold text-red-800">
-              {notifications.length} notif
-            </span>
+          <h3 className="text-sm font-extrabold text-slate-900">Tugas yang sudah diterbitkan</h3>
+          <div className="mt-3 space-y-2">
+            {tasks.map((task) => (
+              <div key={task.id} className="rounded-xl border border-slate-200 p-3 text-xs">
+                <strong>{task.judul}</strong>
+                <p className="mt-1 text-slate-600">
+                  Status: {task.status} · Relawan ditugaskan: {task.assigned_count || 0}/{task.needed_count}
+                </p>
+              </div>
+            ))}
+            {tasks.length === 0 && <p className="text-xs text-slate-500">Belum ada tugas di posko ini.</p>}
           </div>
-
-          {notifications.length === 0 ? (
-            <p className="mt-3 text-xs text-slate-500">
-              Belum ada pembaruan status tugas dari relawan. Jika relawan mengubah status tugasnya, notifikasi akan langsung muncul di sini.
-            </p>
-          ) : (
-            <div className="mt-3 space-y-2.5">
-              {notifications.map((notif) => (
-                <div
-                  key={notif.id}
-                  className="rounded-xl border border-amber-200 bg-amber-50/60 p-3 text-xs"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-bold text-slate-900">{notif.tugasJudul}</span>
-                    <span className="rounded bg-white px-2 py-0.5 text-[11px] font-bold text-red-700 ring-1 ring-amber-200">
-                      {notif.statusBaru}
-                    </span>
-                  </div>
-                  <p className="mt-1 text-slate-700">
-                    Oleh <strong>{notif.relawanNama}</strong> · {notif.waktu}
-                  </p>
-                  {notif.catatan && (
-                    <p className="mt-1 text-slate-600">Catatan: {notif.catatan}</p>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
         </div>
 
         {/* Antrean Laporan Jalan Rusak Masuk */}
@@ -377,6 +485,18 @@ export default function KoordinatorGate({
                     {lap.namaFile ? ` · File: ${lap.namaFile}` : ""}
                   </p>
                   {lap.lat && lap.lng && <p className="mt-1 text-[11px] text-slate-500">Koordinat: {lap.lat.toFixed(5)}, {lap.lng.toFixed(5)}</p>}
+                  {lap.photoAvailable && (
+                    <button type="button" onClick={() => handleViewReportPhoto(lap.id)} className="mt-2 rounded-lg border px-2.5 py-1.5 font-bold">
+                      Lihat foto laporan
+                    </button>
+                  )}
+                  {photoError && <p role="alert" className="mt-2 text-red-700">{photoError}</p>}
+                  {photoPreview?.id === lap.id && (
+                    <div className="mt-2">
+                      <img src={photoPreview.url} alt={`Foto laporan ${lap.lokasi}`} className="max-h-64 rounded-lg border object-contain"/>
+                      <button type="button" onClick={() => setPhotoPreview(null)} className="mt-1 rounded-lg border px-2 py-1">Tutup foto</button>
+                    </div>
+                  )}
                   <div className="mt-3 flex gap-2">
                     <button type="button" onClick={() => onReviewReport?.(lap.id, true)} className="rounded-lg bg-emerald-600 px-3 py-1.5 font-bold text-white">Verifikasi & publikasikan</button>
                     <button type="button" onClick={() => onReviewReport?.(lap.id, false)} className="rounded-lg border border-slate-300 px-3 py-1.5 font-bold text-slate-700">Tolak</button>
@@ -390,9 +510,13 @@ export default function KoordinatorGate({
 
       <div className="grid gap-4 lg:grid-cols-2">
         <section className="rounded-2xl border border-slate-200 bg-white p-5">
-          <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-extrabold">Pendaftaran relawan</h3><p className="text-xs text-slate-500">Buat tautan dan tinjau pendaftar untuk wilayah aktif.</p></div><button type="button" onClick={onCreateRegistrationLink} className="rounded-xl bg-red-600 px-3 py-2 text-xs font-bold text-white">Buat & salin tautan</button></div>
-          {registrationLink && <p className="mt-3 break-all rounded-lg bg-slate-50 p-3 text-xs text-slate-700">Tautan siap dibagikan: <a className="underline" href={registrationLink}>{registrationLink}</a></p>}
-          {relawanDaftar.filter((v) => v.areaId === selectedArea).length === 0 ? <p className="mt-3 text-sm text-slate-500">Belum ada pendaftar baru.</p> : <div className="mt-3 space-y-2">{relawanDaftar.filter((v) => v.areaId === selectedArea).map((v) => <div key={v.id} className="rounded-xl border border-slate-200 p-3 text-sm"><div className="flex justify-between gap-2"><strong>{v.nama}</strong><span className="text-xs">{v.status}{v.assignedRole ? ` · ${v.assignedRole}` : ""}</span></div><p className="text-xs text-slate-600">{v.keahlian} · {v.kontak} · {v.kodePosko}</p>{v.status === "Menunggu" && <div className="mt-2 flex flex-wrap gap-2"><select aria-label={`Peran untuk ${v.nama}`} value={peranRelawan[v.id] || v.keahlian} onChange={(e) => setPeranRelawan({ ...peranRelawan, [v.id]: e.target.value })} className="rounded-lg border px-2 py-1 text-xs"><option>Logistik & Distribusi</option><option>Asesmen Lapangan & Jalur</option><option>Medis & Pertolongan Pertama</option><option>Dapur Umum & Posko</option></select><button type="button" onClick={() => onReviewVolunteer?.(v.id, true, peranRelawan[v.id] || v.keahlian)} className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white">Setujui & tetapkan peran</button><button type="button" onClick={() => onReviewVolunteer?.(v.id, false)} className="rounded-lg border px-3 py-1.5 text-xs font-bold">Tolak</button></div>}</div>)}</div>}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div><h3 className="font-extrabold">Pendaftaran relawan</h3><p className="text-xs text-slate-500">Token dan tautan pendaftaran untuk posko aktif.</p></div>
+            <button type="button" onClick={handleCreateRegistrationLink} className="rounded-xl bg-red-600 px-3 py-2 text-xs font-bold text-white">Buat & salin tautan baru</button>
+          </div>
+          {generatedRegistrationLink && <p className="mt-3 break-all rounded-lg bg-slate-50 p-3 text-xs text-slate-700">Tautan siap dibagikan: <a className="underline" href={generatedRegistrationLink}>{generatedRegistrationLink}</a></p>}
+          {registrationLinkError && <p role="alert" className="mt-2 text-xs text-red-700">{registrationLinkError}</p>}
+          {relawanDaftar.length === 0 ? <p className="mt-3 text-sm text-slate-500">Belum ada pendaftar relawan.</p> : <div className="mt-3 space-y-2">{relawanDaftar.map((v) => <div key={v.id} className="rounded-xl border border-slate-200 p-3 text-sm"><div className="flex justify-between gap-2"><strong>{v.nama}</strong><span className="text-xs">{v.status}{v.assigned_role ? ` · ${v.assigned_role}` : ""}</span></div><p className="text-xs text-slate-600">{v.keahlian} · {v.kontak}</p>{v.status === "Menunggu" && <div className="mt-2 flex flex-wrap gap-2"><select aria-label={`Peran untuk ${v.nama}`} value={peranRelawan[v.id] || v.keahlian} onChange={(e) => setPeranRelawan({ ...peranRelawan, [v.id]: e.target.value })} className="rounded-lg border px-2 py-1 text-xs"><option>Logistik & Distribusi</option><option>Asesmen Lapangan & Jalur</option><option>Medis & Pertolongan Pertama</option><option>Dapur Umum & Posko</option></select><button type="button" onClick={() => onReviewVolunteer?.(v.id, true, peranRelawan[v.id] || v.keahlian)} className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white">Setujui & tetapkan peran</button><button type="button" onClick={() => onReviewVolunteer?.(v.id, false)} className="rounded-lg border px-3 py-1.5 text-xs font-bold">Tolak</button></div>}</div>)}</div>}
         </section>
 
         <section className="rounded-2xl border border-slate-200 bg-white p-5">
@@ -421,26 +545,102 @@ export default function KoordinatorGate({
 
         <section className="rounded-2xl border border-slate-200 bg-white p-5">
           <h3 className="font-extrabold">Kelola posko</h3>
-          <div className="mt-3 space-y-2">{poskoList.map((p) => <div key={p.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 p-3 text-sm"><div><strong>{p.nama}</strong><p className="text-xs text-slate-500">{p.lokasi} · {p.kontak} · Stok: {p.stok || "Belum diisi"}</p><input aria-label={`Stok ${p.nama}`} placeholder="Perbarui stok bantuan" value={p.stok || ""} onChange={(e) => onUpdatePosko?.({ ...p, stok: e.target.value })} className="mt-1 rounded-lg border px-2 py-1 text-xs"/></div><select aria-label={`Status ${p.nama}`} value={p.status} onChange={(e) => onUpdatePosko?.({ ...p, status: e.target.value })} className="rounded-lg border px-2 py-1"><option>Buka</option><option>Tutup</option></select></div>)}</div>
-          <form className="mt-4 grid gap-2 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); onAddPosko?.({ ...poskoBaru, lat: Number(poskoBaru.lat), lng: Number(poskoBaru.lng), status: "Buka" }); setPoskoBaru({ nama: "", lokasi: "", kontak: "", stok: "", lat: "", lng: "" }); }}>
-            <input required placeholder="Nama posko" value={poskoBaru.nama} onChange={(e) => setPoskoBaru({ ...poskoBaru, nama: e.target.value })} className="rounded-lg border p-2 text-sm"/>
-            <input required placeholder="Lokasi/alamat" value={poskoBaru.lokasi} onChange={(e) => setPoskoBaru({ ...poskoBaru, lokasi: e.target.value })} className="rounded-lg border p-2 text-sm"/>
-            <input required placeholder="Kontak" value={poskoBaru.kontak} onChange={(e) => setPoskoBaru({ ...poskoBaru, kontak: e.target.value })} className="rounded-lg border p-2 text-sm"/>
-            <input placeholder="Stok bantuan" value={poskoBaru.stok} onChange={(e) => setPoskoBaru({ ...poskoBaru, stok: e.target.value })} className="rounded-lg border p-2 text-sm"/>
-            <div className="flex gap-2">
-              <input required type="number" step="any" placeholder="Lintang" value={poskoBaru.lat} onChange={(e) => setPoskoBaru({ ...poskoBaru, lat: e.target.value })} className="min-w-0 rounded-lg border p-2 text-sm"/>
-              <input required type="number" step="any" placeholder="Bujur" value={poskoBaru.lng} onChange={(e) => setPoskoBaru({ ...poskoBaru, lng: e.target.value })} className="min-w-0 rounded-lg border p-2 text-sm"/>
-            </div>
-            <button type="button" onClick={() => selectedCoords && setPoskoBaru((prev) => ({ ...prev, lat: String(selectedCoords.lat), lng: String(selectedCoords.lng) }))} disabled={!selectedCoords} className="rounded-lg border border-blue-300 bg-blue-50 px-3 py-2 text-xs font-bold text-blue-800 disabled:opacity-50">Gunakan Titik Peta</button>
-            <button className="rounded-lg bg-slate-900 px-3 py-2 text-xs font-bold text-white sm:col-span-2">Tambah posko</button>
-          </form>
+          {poskoList.map((p) => {
+            const draft = poskoDraft[p.id] || {
+              nama: p.nama,
+              lokasi: p.lokasi,
+              kontak: p.kontak,
+              stok: p.stok || "",
+              status: p.status,
+              lat: String(p.lat),
+              lng: String(p.lng),
+            };
+            return (
+              <form
+                key={p.id}
+                className="mt-3 space-y-2 rounded-xl border border-slate-200 p-3"
+                onSubmit={async (event) => {
+                  event.preventDefault();
+                  if (await onUpdatePosko?.({ ...p, ...draft })) {
+                    setPoskoDraft((current) => {
+                      const next = { ...current };
+                      delete next[p.id];
+                      return next;
+                    });
+                  }
+                }}
+              >
+                <strong className="text-sm">{p.nama}</strong>
+                <input aria-label={`Nama ${p.nama}`} value={draft.nama} onChange={(event) => setPoskoDraft({ ...poskoDraft, [p.id]: { ...draft, nama: event.target.value } })} className="w-full rounded-lg border px-2 py-1.5 text-sm"/>
+                <input aria-label={`Alamat ${p.nama}`} value={draft.lokasi} onChange={(event) => setPoskoDraft({ ...poskoDraft, [p.id]: { ...draft, lokasi: event.target.value } })} className="w-full rounded-lg border px-2 py-1.5 text-sm"/>
+                <input aria-label={`Kontak ${p.nama}`} value={draft.kontak} onChange={(event) => setPoskoDraft({ ...poskoDraft, [p.id]: { ...draft, kontak: event.target.value } })} className="w-full rounded-lg border px-2 py-1.5 text-sm"/>
+                <input
+                  aria-label={`Stok ${p.nama}`}
+                  placeholder="Catatan stok bantuan"
+                  value={draft.stok}
+                  onChange={(event) => setPoskoDraft({ ...poskoDraft, [p.id]: { ...draft, stok: event.target.value } })}
+                  className="w-full rounded-lg border px-2 py-1.5 text-sm"
+                />
+                <div className="grid grid-cols-2 gap-2">
+                  <input aria-label={`Lintang ${p.nama}`} type="number" step="any" value={draft.lat} onChange={(event) => setPoskoDraft({ ...poskoDraft, [p.id]: { ...draft, lat: event.target.value } })} className="min-w-0 rounded-lg border px-2 py-1.5 text-sm"/>
+                  <input aria-label={`Bujur ${p.nama}`} type="number" step="any" value={draft.lng} onChange={(event) => setPoskoDraft({ ...poskoDraft, [p.id]: { ...draft, lng: event.target.value } })} className="min-w-0 rounded-lg border px-2 py-1.5 text-sm"/>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <select
+                    aria-label={`Status ${p.nama}`}
+                    value={draft.status}
+                    onChange={(event) => setPoskoDraft({ ...poskoDraft, [p.id]: { ...draft, status: event.target.value } })}
+                    className="rounded-lg border px-2 py-1.5 text-sm"
+                  >
+                    <option>Buka</option><option>Tutup</option>
+                  </select>
+                  <button className="rounded-lg bg-slate-900 px-3 py-2 text-xs font-bold text-white">Simpan posko</button>
+                </div>
+              </form>
+            );
+          })}
+          {poskoList.length === 0 && <p className="mt-3 text-xs text-slate-500">Data posko belum dimuat.</p>}
         </section>
 
         <section className="rounded-2xl border border-slate-200 bg-white p-5">
           <h3 className="font-extrabold">Tugas dan rute distribusi</h3>
-          <form className="mt-3 space-y-2" onSubmit={(e) => { e.preventDefault(); onAddTugas?.(tugasBaru); setTugasBaru({ judul: "", rutePilihan: "", lat: "", lng: "" }); }}>
+          <form className="mt-3 space-y-2" onSubmit={async (e) => {
+            e.preventDefault();
+            const created = await onAddTugas?.({
+              ...tugasBaru,
+              volunteerIds: tugasBaru.volunteerIds.map(Number),
+              routeGeometry: routeCoords.length > 1
+                ? { type: "LineString", coordinates: routeCoords.map(([lat, lng]) => [lng, lat]) }
+                : null,
+            });
+            if (created) setTugasBaru({ judul: "", rutePilihan: "", lat: "", lng: "", neededCount: "1", volunteerIds: [], incidentId: "" });
+          }}>
             <input required placeholder="Nama tugas bantuan" value={tugasBaru.judul} onChange={(e) => setTugasBaru({ ...tugasBaru, judul: e.target.value })} className="w-full rounded-lg border p-2 text-sm"/>
             <textarea required placeholder="Rute aman / catatan pengantaran" value={tugasBaru.rutePilihan} onChange={(e) => setTugasBaru({ ...tugasBaru, rutePilihan: e.target.value })} className="w-full rounded-lg border p-2 text-sm"/>
+            <label className="block text-xs font-semibold text-slate-700">
+              Tugaskan kepada relawan terverifikasi
+              <select
+                multiple
+                required
+                value={tugasBaru.volunteerIds}
+                onChange={(event) => setTugasBaru({
+                  ...tugasBaru,
+                  volunteerIds: Array.from(event.target.selectedOptions, (option) => option.value),
+                })}
+                className="mt-1 min-h-24 w-full rounded-lg border p-2 text-sm"
+              >
+                {relawanDaftar.filter((volunteer) => volunteer.status === "Disetujui").map((volunteer) => (
+                  <option key={volunteer.id} value={String(volunteer.id)}>{volunteer.nama} · {volunteer.assigned_role || volunteer.keahlian}</option>
+                ))}
+              </select>
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              <input required type="number" min={tugasBaru.volunteerIds.length || 1} value={tugasBaru.neededCount} onChange={(e) => setTugasBaru({ ...tugasBaru, neededCount: e.target.value })} placeholder="Relawan dibutuhkan" className="rounded-lg border p-2 text-sm"/>
+              <select value={tugasBaru.incidentId} onChange={(e) => setTugasBaru({ ...tugasBaru, incidentId: e.target.value })} className="rounded-lg border p-2 text-sm">
+                <option value="">Tanpa incident</option>
+                {incidents.filter((incident) => incident.status === "Aktif").map((incident) => <option key={incident.id} value={incident.id}>{incident.judul}</option>)}
+              </select>
+            </div>
             <div className="grid grid-cols-2 gap-2">
               <input type="number" step="any" placeholder="Lintang tujuan" value={tugasBaru.lat} onChange={(e) => setTugasBaru({ ...tugasBaru, lat: e.target.value })} className="rounded-lg border p-2 text-sm"/>
               <input type="number" step="any" placeholder="Bujur tujuan" value={tugasBaru.lng} onChange={(e) => setTugasBaru({ ...tugasBaru, lng: e.target.value })} className="rounded-lg border p-2 text-sm"/>
@@ -458,8 +658,17 @@ export default function KoordinatorGate({
         </section>
 
         <section className="rounded-2xl border border-slate-200 bg-white p-5">
-          <h3 className="font-extrabold">Pembaruan bahaya lanjutan</h3><p className="mt-1 text-xs text-slate-500">Wilayah: {wilayahList.find((w) => w.id === selectedArea)?.nama}</p>
-          <form className="mt-3 space-y-2" onSubmit={(e) => { e.preventDefault(); onUpdateBahaya?.({ ...bahayaBaru, updatedAt: new Date().toLocaleString("id-ID") }); }}><input value={bahayaBaru.status} onChange={(e) => setBahayaBaru({ ...bahayaBaru, status: e.target.value })} placeholder="Status bahaya" className="w-full rounded-lg border p-2 text-sm"/><textarea value={bahayaBaru.rekomendasi} onChange={(e) => setBahayaBaru({ ...bahayaBaru, rekomendasi: e.target.value })} placeholder="Rekomendasi umum" className="w-full rounded-lg border p-2 text-sm"/><textarea value={bahayaBaru.catatanSaatKejadian} onChange={(e) => setBahayaBaru({ ...bahayaBaru, catatanSaatKejadian: e.target.value })} placeholder="Info saat kejadian" className="w-full rounded-lg border p-2 text-sm"/><textarea value={bahayaBaru.catatanPascaKejadian} onChange={(e) => setBahayaBaru({ ...bahayaBaru, catatanPascaKejadian: e.target.value })} placeholder="Info pascakejadian" className="w-full rounded-lg border p-2 text-sm"/><button className="rounded-lg bg-red-600 px-3 py-2 text-xs font-bold text-white">Simpan pembaruan</button></form>
+          <h3 className="font-extrabold">Informasi bahaya MAGMA</h3>
+          <p className="mt-1 text-xs text-slate-500">
+            {wilayahList.find((area) => area.id === selectedArea)?.nama} · Data sumber MAGMA Indonesia, PVMBG.
+          </p>
+          <div className="mt-3 rounded-xl bg-slate-50 p-3 text-sm">
+            <strong>{magma?.status || "Data belum tersedia"}</strong>
+            <p className="mt-1 text-xs text-slate-600">{magma?.rekomendasi || "Rekomendasi belum tersedia dari sumber."}</p>
+          </div>
+          <p className="mt-2 text-xs text-slate-500">
+            Pembaruan manual bahaya belum tersedia melalui backend; informasi ini bersumber dari MAGMA.
+          </p>
         </section>
       </div>
     </div>

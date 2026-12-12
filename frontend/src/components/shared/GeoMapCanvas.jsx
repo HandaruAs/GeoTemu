@@ -17,6 +17,7 @@ const volcanoIcon = L.icon({
 const DEFAULT_CENTER = [-8.125, 113.98];
 const DEFAULT_ZOOM = 12;
 const EOX_TILES = "https://tiles.maps.eox.at/wmts/1.0.0";
+const OPENTOPO_TILES = "https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png";
 const EMPTY = [];
 const ERUPTION_HAZARDS = [
   { name: "Awan panas", pattern: /awan panas/i, color: "#b91c1c" },
@@ -133,6 +134,8 @@ export default function GeoMapCanvas({
   researchRisk,
   poskoList = [],
   jalanRusakList = [],
+  accessRoutes = [],
+  targetLocations = [],
   routeCoords = [],
   recommendedRoute,
   targetCoords = null,
@@ -145,6 +148,9 @@ export default function GeoMapCanvas({
   const mapInstanceRef = useRef(null);
   const layersGroupRef = useRef(null);
   const radiusBoundsRef = useRef(null);
+  const basemapLayersRef = useRef([]);
+  const fallbackLayerRef = useRef(null);
+  const [basemapMode, setBasemapMode] = useState("satellite");
   const [tileError, setTileError] = useState(false);
   const [hazardFilter, setHazardFilter] = useState("");
   const [scenarios, setScenarios] = useState(null);
@@ -210,40 +216,7 @@ export default function GeoMapCanvas({
     const map = L.map(container, { zoomControl: !isWorkspace, fadeAnimation: !isWorkspace });
     if (isWorkspace) L.control.zoom({ position: "bottomright" }).addTo(map);
     L.control.scale({ imperial: false, position: isWorkspace ? "bottomright" : "bottomleft" }).addTo(map);
-    const fallback = createFallbackGridLayer();
-    const tileOptions = {
-      maxNativeZoom: 14,
-      maxZoom: 19,
-      referrerPolicy: "strict-origin-when-cross-origin",
-    };
-    const basemap = L.tileLayer(`${EOX_TILES}/s2cloudless-2025_3857/default/g/{z}/{y}/{x}.jpg`, {
-      ...tileOptions,
-      attribution: '<a href="https://cloudless.eox.at/">EOxCloudless</a> by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2025)',
-    });
-    const roadLabels = L.tileLayer(`${EOX_TILES}/overlay_bright_3857/default/g/{z}/{y}/{x}.png`, {
-      ...tileOptions,
-      zIndex: 2,
-      attribution: 'Data &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · Rendering &copy; <a href="https://maps.eox.at/">EOX</a> and MapServer',
-    });
-    let batchHasError = false;
-
-    basemap.on({
-      loading() {
-        batchHasError = false;
-      },
-      tileerror() {
-        batchHasError = true;
-        setTileError(true);
-        if (!map.hasLayer(fallback)) fallback.addTo(map);
-      },
-      load() {
-        if (batchHasError) return;
-        fallback.remove();
-        setTileError(false);
-      },
-    });
-    basemap.addTo(map);
-    roadLabels.addTo(map);
+    fallbackLayerRef.current = createFallbackGridLayer();
     layersGroupRef.current = L.layerGroup().addTo(map);
     mapInstanceRef.current = map;
 
@@ -254,12 +227,81 @@ export default function GeoMapCanvas({
 
     return () => {
       observer.disconnect();
-      basemap.off();
       map.remove();
+      basemapLayersRef.current = [];
+      fallbackLayerRef.current = null;
       layersGroupRef.current = null;
       mapInstanceRef.current = null;
     };
   }, [isWorkspace]);
+
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!map) return;
+
+    basemapLayersRef.current.forEach((layer) => {
+      map.removeLayer(layer);
+    });
+    basemapLayersRef.current = [];
+    const fallback = fallbackLayerRef.current;
+    if (fallback && map.hasLayer(fallback)) map.removeLayer(fallback);
+    setTileError(false);
+
+    const tileOptions = {
+      maxZoom: 19,
+      referrerPolicy: "strict-origin-when-cross-origin",
+    };
+    const layers = basemapMode === "terrain"
+      ? [
+          L.tileLayer(OPENTOPO_TILES, {
+            ...tileOptions,
+            subdomains: "abc",
+            maxNativeZoom: 17,
+            attribution: 'Map data: &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, SRTM · Map style: &copy; <a href="https://opentopomap.org/">OpenTopoMap</a> (CC-BY-SA)',
+          }),
+        ]
+      : [
+          L.tileLayer(`${EOX_TILES}/s2cloudless-2025_3857/default/g/{z}/{y}/{x}.jpg`, {
+            ...tileOptions,
+            maxNativeZoom: 14,
+            attribution: '<a href="https://cloudless.eox.at/">EOxCloudless</a> by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2025)',
+          }),
+          L.tileLayer(`${EOX_TILES}/overlay_bright_3857/default/g/{z}/{y}/{x}.png`, {
+            ...tileOptions,
+            maxNativeZoom: 14,
+            zIndex: 2,
+            attribution: 'Data &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · Rendering &copy; <a href="https://maps.eox.at/">EOX</a> and MapServer',
+          }),
+        ];
+    const monitoredLayer = layers[0];
+    let batchHasError = false;
+
+    monitoredLayer.on({
+      loading() {
+        batchHasError = false;
+      },
+      tileerror() {
+        batchHasError = true;
+        setTileError(true);
+        if (fallback && !map.hasLayer(fallback)) fallback.addTo(map);
+      },
+      load() {
+        if (batchHasError) return;
+        if (fallback && map.hasLayer(fallback)) map.removeLayer(fallback);
+        setTileError(false);
+      },
+    });
+
+    layers.forEach((layer) => layer.addTo(map));
+    basemapLayersRef.current = layers;
+
+    return () => {
+      layers.forEach((layer) => {
+        if (map.hasLayer(layer)) map.removeLayer(layer);
+      });
+      if (fallback && map.hasLayer(fallback)) map.removeLayer(fallback);
+    };
+  }, [basemapMode, isWorkspace]);
 
   useEffect(() => {
     const map = mapInstanceRef.current;
@@ -460,6 +502,36 @@ export default function GeoMapCanvas({
       }
     });
 
+    accessRoutes.forEach((route) => {
+      const coordinates = route.geometry?.coordinates;
+      if (route.geometry?.type !== "LineString" || !Array.isArray(coordinates)) return;
+      const line = coordinates
+        .filter((point) => Array.isArray(point) && point.length === 2)
+        .map(([lng, lat]) => [lat, lng]);
+      if (line.length < 2) return;
+      L.polyline(line, {
+        color: route.kind === "main" ? "#059669" : "#0ea5e9",
+        weight: 4,
+        opacity: 0.85,
+      })
+        .bindPopup(`<strong>${escapeHTML(route.name)}</strong><br/>${escapeHTML(route.status_label || "Jalur akses")}`)
+        .addTo(group);
+    });
+
+    targetLocations.forEach((target) => {
+      if (!hasCoordinates(target)) return;
+      L.circleMarker([target.lat, target.lng], {
+        pane: "markerPane",
+        radius: 7,
+        color: "#ffffff",
+        weight: 2,
+        fillColor: "#7c3aed",
+        fillOpacity: 0.95,
+      })
+        .bindPopup(`<strong>${escapeHTML(target.name)}</strong><br/>${escapeHTML(target.notes)}`)
+        .addTo(group);
+    });
+
     jalanRusakList.forEach((jr) => {
       if (!hasCoordinates(jr)) return;
 
@@ -534,7 +606,7 @@ export default function GeoMapCanvas({
         .bindPopup("Titik sasaran bantuan")
         .addTo(group);
     }
-  }, [poskoList, jalanRusakList, selectedCoords, routeCoords, targetCoords, recommendedRoute]);
+  }, [poskoList, jalanRusakList, accessRoutes, targetLocations, selectedCoords, routeCoords, targetCoords, recommendedRoute]);
 
   function handleResetCenter() {
     const map = mapInstanceRef.current;
@@ -554,7 +626,7 @@ export default function GeoMapCanvas({
   const canvas = <div ref={mapContainerRef} className={isWorkspace ? "geotemu-map-canvas" : `${heightClass} w-full`} />;
   const satelliteNotice = (
     <div role="status" className={tileError ? "geotemu-tile-notice bg-amber-50 px-4 py-2 text-xs text-amber-900" : "sr-only"}>
-      {tileError && "Citra satelit belum tersedia. Penanda dan jalur tetap tampil."}
+      {tileError && `${basemapMode === "terrain" ? "Peta elevasi" : "Citra satelit"} belum tersedia. Grid koordinat aktif; penanda dan jalur tetap tampil.`}
     </div>
   );
 
@@ -574,6 +646,14 @@ export default function GeoMapCanvas({
               {area.gunung.replace(/^Gunung /, "")}
             </button>
           ))}
+          <div className="flex items-center gap-1 border-l border-slate-200 pl-1" role="group" aria-label="Lapisan dasar peta">
+            <button type="button" aria-pressed={basemapMode === "satellite"} onClick={() => setBasemapMode("satellite")}>
+              Satelit
+            </button>
+            <button type="button" aria-pressed={basemapMode === "terrain"} title="Topografi, relief, dan garis kontur elevasi" onClick={() => setBasemapMode("terrain")}>
+              Elevasi
+            </button>
+          </div>
           <button type="button" className="geotemu-map-reset" aria-label="Pusatkan kawasan" title="Pusatkan kawasan" onClick={handleResetCenter}>
             <span aria-hidden="true">⌖</span>
           </button>
@@ -678,10 +758,22 @@ export default function GeoMapCanvas({
             <span className="h-2.5 w-2.5 rounded-full bg-red-600" /> Jalan Rusak Terverifikasi
           </span>
         </div>
-        <button type="button" onClick={handleResetCenter}
-          className="cursor-pointer rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-800 shadow-2xs transition hover:bg-slate-100">
-          Pusatkan Kawasan
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex rounded-lg bg-slate-100 p-0.5 text-xs font-semibold" role="group" aria-label="Lapisan dasar peta">
+            <button type="button" aria-pressed={basemapMode === "satellite"} onClick={() => setBasemapMode("satellite")}
+              className={`cursor-pointer rounded-md px-2.5 py-1 transition ${basemapMode === "satellite" ? "bg-slate-900 text-white" : "text-slate-600 hover:text-slate-900"}`}>
+              Satelit
+            </button>
+            <button type="button" aria-pressed={basemapMode === "terrain"} title="Topografi, relief, dan garis kontur elevasi" onClick={() => setBasemapMode("terrain")}
+              className={`cursor-pointer rounded-md px-2.5 py-1 transition ${basemapMode === "terrain" ? "bg-slate-900 text-white" : "text-slate-600 hover:text-slate-900"}`}>
+              Elevasi
+            </button>
+          </div>
+          <button type="button" onClick={handleResetCenter}
+            className="cursor-pointer rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-800 shadow-2xs transition hover:bg-slate-100">
+            Pusatkan Kawasan
+          </button>
+        </div>
       </div>
       {satelliteNotice}
       {canvas}

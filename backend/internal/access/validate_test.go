@@ -97,9 +97,23 @@ func TestValidateRoute_DefaultsAndLimits(t *testing.T) {
 	}
 }
 
-func TestRouteStatus_Placeholder(t *testing.T) {
-	code, label := RouteStatus(&Route{})
-	if code != "no_report" || label != "belum ada laporan kerusakan" {
-		t.Errorf("status sementara harus no_report, dapat %q / %q", code, label)
+func TestRouteStatus(t *testing.T) {
+	tests := []struct {
+		name  string
+		route *Route
+		code  string
+		label string
+	}{
+		{name: "tanpa laporan", route: &Route{}, code: StatusNoReport, label: LabelNoReport},
+		{name: "ada kerusakan", route: &Route{Status: StatusReported, StatusLabel: LabelReported}, code: StatusReported, label: LabelReported},
+		{name: "dapat dilalui", route: &Route{Status: StatusPassable, StatusLabel: LabelPassable}, code: StatusPassable, label: LabelPassable},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			code, label := RouteStatus(test.route)
+			if code != test.code || label != test.label {
+				t.Errorf("RouteStatus() = %q / %q, want %q / %q", code, label, test.code, test.label)
+			}
+		})
 	}
 }

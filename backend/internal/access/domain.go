@@ -17,11 +17,12 @@ const (
 	KindMain        = "main"
 	KindAlternative = "alternative"
 
-	// Status jalur. Langkah 10 akan menghitungnya dari laporan jalan rusak
-	// terverifikasi; sampai saat itu semua jalur berstatus "belum ada laporan".
-	// Label ini bukan klaim jalur aman, hanya menyatakan belum ada laporan.
 	StatusNoReport = "no_report"
 	LabelNoReport  = "belum ada laporan kerusakan"
+	StatusReported = "reported_issue"
+	LabelReported  = "terdapat kerusakan terverifikasi"
+	StatusPassable = "passable"
+	LabelPassable  = "laporan terverifikasi menyatakan dapat dilalui"
 )
 
 var ErrNotFound = errors.New("access: tidak ditemukan")
@@ -42,6 +43,8 @@ type Route struct {
 	Kind        string
 	Geometry    json.RawMessage // GeoJSON LineString, koordinat [bujur, lintang]
 	UpdatedAt   time.Time
+	Status      string
+	StatusLabel string
 }
 
 type Target struct {
@@ -55,9 +58,11 @@ type Target struct {
 	UpdatedAt time.Time
 }
 
-// RouteStatus menentukan status jalur. Dipisah ke satu fungsi supaya langkah 10
-// cukup mengganti isinya.
-func RouteStatus(_ *Route) (code, label string) {
+// RouteStatus berasal dari laporan jalan terverifikasi yang terkait dengan jalur.
+func RouteStatus(route *Route) (code, label string) {
+	if route.Status != "" && route.StatusLabel != "" {
+		return route.Status, route.StatusLabel
+	}
 	return StatusNoReport, LabelNoReport
 }
 

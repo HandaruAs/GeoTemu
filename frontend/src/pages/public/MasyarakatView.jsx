@@ -5,14 +5,24 @@ export default function MasyarakatView({
   poskosLoaded,
   poskosError,
   jalanRusakList,
+  accessRoutes = [],
+  accessRoutesError,
+  roadReportsError,
 }) {
-  const jalurAmanSemua = poskoList.flatMap((p) =>
+  const jalurAmanSemua = [
+    ...accessRoutes.map((route) => ({
+      id: `route-${route.id}`,
+      jalur: route.name,
+      poskoNama: route.status_label || (route.kind === "main" ? "Jalur utama" : "Jalur alternatif"),
+    })),
+    ...poskoList.flatMap((p) =>
     (p.jalurAman || []).map((jalur, idx) => ({
       id: `${p.id}-${idx}`,
       jalur,
       poskoNama: p.nama,
     }))
-  );
+    ),
+  ];
 
   return (
     <div className="space-y-3">
@@ -41,6 +51,7 @@ export default function MasyarakatView({
                 {item.label}
               </button>
             ))}
+            {accessRoutesError && <p role="status" className="text-xs text-red-700">Data jalur belum dapat dimuat dari server.</p>}
           </div>
 
         </div>
@@ -118,7 +129,11 @@ export default function MasyarakatView({
               <p className="text-xs font-bold text-red-800 sm:text-sm">
                 Titik Jalan Rusak Terverifikasi
               </p>
-              {jalanRusakList.length === 0 ? (
+              {roadReportsError ? (
+                <p role="status" className="mt-1.5 text-xs text-red-700 sm:text-sm">
+                  Informasi laporan jalan sementara tidak tersedia.
+                </p>
+              ) : jalanRusakList.length === 0 ? (
                 <p className="mt-1.5 text-xs text-slate-500 sm:text-sm">
                   Belum ada titik jalan rusak terverifikasi di kawasan ini.
                 </p>

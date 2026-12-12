@@ -18,7 +18,23 @@ func NewRepository(db *gorm.DB) Repository { return &gormRepository{db: db} }
 // supaya tidak bergantung pada cara driver memetakan tipe jsonb.
 const (
 	routeSelect = `SELECT r.id, r.posko_id, a.slug AS area_slug, r.name, r.description, r.kind,
-		r.geometry::text AS geometry, r.updated_at
+		r.geometry::text AS geometry,
+		COALESCE((SELECT max(rr.status_updated_at) FROM road_reports rr
+			WHERE rr.access_route_id = r.id AND rr.status = 'verified'), r.updated_at) AS updated_at,
+		CASE
+			WHEN EXISTS (SELECT 1 FROM road_reports rr WHERE rr.access_route_id = r.id
+				AND rr.status = 'verified' AND rr.repair_status <> 'passable') THEN 'reported_issue'
+			WHEN EXISTS (SELECT 1 FROM road_reports rr WHERE rr.access_route_id = r.id
+				AND rr.status = 'verified') THEN 'passable'
+			ELSE 'no_report'
+		END AS status,
+		CASE
+			WHEN EXISTS (SELECT 1 FROM road_reports rr WHERE rr.access_route_id = r.id
+				AND rr.status = 'verified' AND rr.repair_status <> 'passable') THEN 'terdapat kerusakan terverifikasi'
+			WHEN EXISTS (SELECT 1 FROM road_reports rr WHERE rr.access_route_id = r.id
+				AND rr.status = 'verified') THEN 'laporan terverifikasi menyatakan dapat dilalui'
+			ELSE 'belum ada laporan kerusakan'
+		END AS status_label
 		FROM access_routes r JOIN poskos p ON p.id = r.posko_id JOIN areas a ON a.id = p.area_id`
 	targetSelect = `SELECT t.id, t.posko_id, a.slug AS area_slug, t.name, t.notes, t.lat, t.lng, t.updated_at
 		FROM target_locations t JOIN poskos p ON p.id = t.posko_id JOIN areas a ON a.id = p.area_id`
@@ -33,6 +49,8 @@ type routeRow struct {
 	Kind        string
 	Geometry    string
 	UpdatedAt   time.Time
+	Status      string
+	StatusLabel string
 }
 
 func (r routeRow) toDomain() *Route {
@@ -43,6 +61,7 @@ func (r routeRow) toDomain() *Route {
 	return &Route{
 		ID: r.ID, PoskoID: r.PoskoID, AreaSlug: r.AreaSlug, Name: r.Name, Description: desc,
 		Kind: r.Kind, Geometry: json.RawMessage(r.Geometry), UpdatedAt: r.UpdatedAt,
+		Status: r.Status, StatusLabel: r.StatusLabel,
 	}
 }
 

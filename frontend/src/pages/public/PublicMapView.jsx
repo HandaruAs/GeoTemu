@@ -7,7 +7,8 @@ import MasyarakatView from "./MasyarakatView";
 
 export default function PublicMapView({
   area, setSelectedArea, setRole, loggedInRelawan, loggedInKoordinator, onLogoutRole,
-  magma, notice, liveBulletin, zones, researchRisk, poskos, poskoList, jalanRusakList, fase, setFase,
+  magma, notice, liveBulletin, zones, researchRisk, poskos, poskoList, jalanRusakList,
+  accessRoutes, targetLocations, accessRoutesError, roadReportsError, fase, setFase,
 }) {
   const [panelKind, setPanelKind] = useState(null);
   const panelTrigger = useRef(null);
@@ -44,7 +45,9 @@ export default function PublicMapView({
       <MagmaBanner magma={magma} notice={notice} fase={fase} compact />
     ) : (
       <MasyarakatView fase={fase} setFase={setFase} poskoList={poskoList}
-        poskosLoaded={Boolean(poskos?.data)} poskosError={poskos?.error} jalanRusakList={jalanRusakList} />
+        poskosLoaded={Boolean(poskos?.data)} poskosError={poskos?.error}
+        jalanRusakList={jalanRusakList} accessRoutes={accessRoutes}
+        accessRoutesError={accessRoutesError} roadReportsError={roadReportsError} />
     ),
   };
 
@@ -65,7 +68,10 @@ export default function PublicMapView({
         magmaZone={liveBulletin?.kind === "zone" ? liveBulletin : null}
         impactZones={zones?.data} magmaRadius={liveBulletin?.kind === "report" && !liveBulletin.stale ? liveBulletin.radius : null}
         magmaRecommendation={liveBulletin?.rekomendasi} researchRisk={researchRisk?.data}
-        poskoList={poskoList} jalanRusakList={fase === "sebelum" ? [] : jalanRusakList} />
+        poskoList={poskoList}
+        jalanRusakList={fase === "sebelum" ? [] : jalanRusakList}
+        accessRoutes={accessRoutes}
+        targetLocations={targetLocations} />
     </main>
   );
 }
