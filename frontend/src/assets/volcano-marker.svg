@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 52">
+  <style>
+    .ember { animation: rise 2.4s ease-out infinite; }
+    .second { animation-delay: -.8s; }
+    .third { animation-delay: -1.6s; }
+    @keyframes rise {
+      0%, 100% { opacity: 0; transform: translateY(4px); }
+      20% { opacity: 1; }
+      68% { opacity: .8; }
+      90% { opacity: 0; transform: translateY(-10px); }
+    }
+    @media (prefers-reduced-motion: reduce) { .ember { animation: none; } }
+  </style>
+  <path d="M24 50 17 43H7q-3 0-1-3l12-19h12l12 19q2 3-1 3H31Z" fill="#341c17" stroke="#fff8ea" stroke-width="3" stroke-linejoin="round"/>
+  <path d="m8 40 12-18h8l12 18Z" fill="#ed713e"/>
+  <path d="m20 22 4 8 4-8 9 16-11-3-5 3-8-2Z" fill="#ffa85e"/>
+  <path d="m19 22 5 3 5-3" fill="none" stroke="#5b271e" stroke-width="2" stroke-linecap="round"/>
+  <g fill="#ffb34b" stroke="#6e2919" stroke-width="1.2">
+    <circle class="ember" cx="24" cy="13" r="3"/>
+    <circle class="ember second" cx="16" cy="17" r="2.5"/>
+    <circle class="ember third" cx="32" cy="16" r="2.5"/>
+  </g>
+</svg>

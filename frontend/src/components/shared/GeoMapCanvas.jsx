@@ -1,10 +1,21 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import "./GeoMapCanvas.css";
 import { magmaRunout, magmaRunoutCenters } from "../../data/magmaRunout";
+import semeruApgMlV2 from "../../data/semeruApgMlV2.json";
+import volcanoIconUrl from "../../assets/volcano-marker.svg";
+
+const volcanoIcon = L.icon({
+  iconUrl: volcanoIconUrl,
+  iconSize: [48, 52],
+  iconAnchor: [24, 50],
+  popupAnchor: [0, -46],
+});
 
 const DEFAULT_CENTER = [-8.125, 113.98];
 const DEFAULT_ZOOM = 12;
+const EOX_TILES = "https://tiles.maps.eox.at/wmts/1.0.0";
 const EMPTY = [];
 const ERUPTION_HAZARDS = [
   { name: "Awan panas", pattern: /awan panas/i, color: "#b91c1c" },
@@ -16,7 +27,11 @@ const ERUPTION_HAZARDS = [
   { name: "Gas beracun", pattern: /gas beracun/i, color: "#0f766e" },
 ];
 const ROCK_HAZARD = ERUPTION_HAZARDS[5];
+const SEMERU_SCENARIOS = `${import.meta.env.BASE_URL}scenarios/semeru-apg.geojson`;
+const SEMERU_ML_OPTION = "ml-v2";
+const SEMERU_ML_FEATURE = semeruApgMlV2.features[0];
 const kmFormatter = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 });
+const eventDateFormatter = new Intl.DateTimeFormat("id-ID", { dateStyle: "long", timeZone: "UTC" });
 
 function historicalDistance(hazard, reports) {
   return reports.reduce((distance, report) =>
@@ -88,12 +103,24 @@ export default function GeoMapCanvas({
   const radiusBoundsRef = useRef(null);
   const [tileError, setTileError] = useState(false);
   const [hazardFilter, setHazardFilter] = useState("");
+  const [scenarios, setScenarios] = useState(null);
+  const [scenarioError, setScenarioError] = useState(false);
+  const [scenarioChoice, setScenarioChoice] = useState(SEMERU_ML_OPTION);
+  const scenarioControlId = useId();
   const [latitude, longitude] = wilayah?.center ?? DEFAULT_CENTER;
   const zoom = wilayah?.zoom ?? DEFAULT_ZOOM;
   const runoutReports = magmaRunout[wilayah?.id] ?? EMPTY;
   const runoutCenter = magmaRunoutCenters[wilayah?.id];
+  const volcanoName = wilayah?.id === "semeru" ? "Gunung Semeru" : wilayah?.id === "raung" ? "Gunung Raung" : null;
   const points = impactZones?.points ?? EMPTY;
   const selectedHazard = ERUPTION_HAZARDS.find(({ name }) => name === hazardFilter);
+  const showScenario = wilayah?.id === "semeru" && selectedHazard?.name === "Awan panas";
+  const showMlScenario = showScenario && scenarioChoice === SEMERU_ML_OPTION;
+  const scenario = showMlScenario ? SEMERU_ML_FEATURE
+    : showScenario ? scenarios?.find(({ properties }) => String(properties.km) === scenarioChoice) : null;
+  const scenarioKm = scenario?.properties.given_runout_km ?? scenario?.properties.km;
+  const scenarioLabel = showMlScenario ? "Simulasi ML v2 · Tinjauan riset" : "Skenario dari jejak historis EOS-RS";
+  const mlEventDate = eventDateFormatter.format(new Date(SEMERU_ML_FEATURE.properties.event_date_wib));
   const visibleReports = selectedHazard
     ? runoutReports.filter(({ hazard }) => hazard === selectedHazard.name)
     : runoutReports;
@@ -108,14 +135,44 @@ export default function GeoMapCanvas({
   }, [magmaRadius, points, rockRestriction, runoutCenter, runoutReports, selectedHazard]);
 
   useEffect(() => {
+    if (!showScenario || scenarios) return;
+    const controller = new AbortController();
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]);
+    fetch(SEMERU_SCENARIOS, { signal })
+      .then((response) => {
+        if (!response.ok) throw new Error("Skenario tidak tersedia.");
+        return response.json();
+      })
+      .then(({ features }) => {
+        if (!controller.signal.aborted) {
+          setScenarios(features);
+          setScenarioError(false);
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setScenarioError(true);
+      });
+    return () => controller.abort();
+  }, [scenarios, showScenario]);
+
+  useEffect(() => {
     const container = mapContainerRef.current;
     const map = L.map(container);
     L.control.scale({ imperial: false }).addTo(map);
     const fallback = createFallbackGridLayer();
-    const basemap = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
+    const tileOptions = {
+      maxNativeZoom: 14,
       maxZoom: 19,
       referrerPolicy: "strict-origin-when-cross-origin",
+    };
+    const basemap = L.tileLayer(`${EOX_TILES}/s2cloudless-2025_3857/default/g/{z}/{y}/{x}.jpg`, {
+      ...tileOptions,
+      attribution: '<a href="https://cloudless.eox.at/">EOxCloudless</a> by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2025)',
+    });
+    const roadLabels = L.tileLayer(`${EOX_TILES}/overlay_bright_3857/default/g/{z}/{y}/{x}.png`, {
+      ...tileOptions,
+      zIndex: 2,
+      attribution: 'Data &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · Rendering &copy; <a href="https://maps.eox.at/">EOX</a> and MapServer',
     });
     let batchHasError = false;
 
@@ -135,6 +192,7 @@ export default function GeoMapCanvas({
       },
     });
     basemap.addTo(map);
+    roadLabels.addTo(map);
     layersGroupRef.current = L.layerGroup().addTo(map);
     mapInstanceRef.current = map;
 
@@ -173,6 +231,16 @@ export default function GeoMapCanvas({
   }, [latitude, longitude, zoom]);
 
   useEffect(() => {
+    if (!runoutCenter || !volcanoName) return;
+    const marker = L.marker(runoutCenter, {
+      icon: volcanoIcon,
+      alt: volcanoName,
+      title: volcanoName,
+    }).bindPopup(volcanoName).addTo(mapInstanceRef.current);
+    return () => marker.remove();
+  }, [runoutCenter, volcanoName]);
+
+  useEffect(() => {
     if (!magmaZone || !wilayah || points.length) return;
     const label = document.createElement("span");
     label.className = "block w-max -translate-x-1/2 whitespace-nowrap rounded-full border-2 border-white bg-violet-800 px-3 py-1.5 text-xs font-bold text-white shadow-md";
@@ -207,23 +275,53 @@ export default function GeoMapCanvas({
         color: "#111827",
         weight: 3,
         dashArray: "6 5",
-        fill: false,
+        fillOpacity: 0.07,
         interactive: false,
       }).addTo(layer);
     }
     const overlapping = new Map();
     for (const hazard of visibleHazards) {
+      if (scenario && hazard.name === "Awan panas") continue;
       if (!hazard.radius) continue;
       const key = [...hazard.radius.center, hazard.radius.meters].join(",");
       if (!overlapping.has(key)) overlapping.set(key, []);
       overlapping.get(key).push(hazard);
     }
-    for (const group of overlapping.values()) {
+    const ringGroups = [...overlapping.values()].sort((a, b) =>
+      b[0].radius.meters - a[0].radius.meters);
+    for (const group of ringGroups) {
+      for (const { radius, color } of group) {
+        L.circle(radius.center, {
+          radius: radius.meters,
+          className: "geotemu-hazard-fill",
+          stroke: false,
+          fillColor: color,
+          fillOpacity: selectedHazard ? 0.24 : 0.1,
+          interactive: false,
+        }).addTo(layer);
+      }
+    }
+    if (scenario) {
+      const popupTitle = showMlScenario ? `Simulasi awan panas ML v2 · ${mlEventDate}` : "Simulasi historis awan panas";
+      L.geoJSON(scenario, {
+        style: {
+          className: showMlScenario ? "geotemu-apg-ml-v2" : "geotemu-apg-scenario",
+          color: showMlScenario ? "#991b1b" : "#9a3412",
+          fillColor: showMlScenario ? "#dc2626" : "#ef4444",
+          fillOpacity: 0.42,
+          weight: showMlScenario ? 3 : 2,
+          dashArray: showMlScenario ? "6 4" : null,
+        },
+      }).bindPopup(`${popupTitle}<br/>Jarak luncur acuan · ${kmFormatter.format(scenarioKm)} km`).addTo(layer);
+    }
+    for (const group of ringGroups) {
       group.forEach(({ radius, color, name }, index) => {
         L.circle(radius.center, {
           radius: radius.meters,
           color,
-          weight: 4,
+          className: "geotemu-hazard-ring",
+          weight: selectedHazard ? 4 : 3,
+          opacity: 0.95,
           dashArray: group.length > 1 ? `8 ${8 * (group.length - 1)}` : radius.sampled ? "2 7" : "6 5",
           dashOffset: String(-8 * index),
           fill: false,
@@ -234,6 +332,7 @@ export default function GeoMapCanvas({
     }
     const bounds = layer.getBounds();
     if (bounds.isValid()) {
+      if (scenario && runoutCenter) bounds.extend(runoutCenter);
       radiusBoundsRef.current = bounds;
       map.fitBounds(bounds, { padding: [24, 24], maxZoom: zoom, animate: false });
     }
@@ -241,7 +340,7 @@ export default function GeoMapCanvas({
       layer.remove();
       radiusBoundsRef.current = null;
     };
-  }, [magmaRadius, onSelectHazardArea, showOfficialRadius, visibleHazards, zoom]);
+  }, [magmaRadius, mlEventDate, onSelectHazardArea, runoutCenter, scenario, scenarioKm, selectedHazard, showMlScenario, showOfficialRadius, visibleHazards, zoom]);
 
   useEffect(() => {
     const group = layersGroupRef.current;
@@ -389,7 +488,7 @@ export default function GeoMapCanvas({
       </div>
 
       <div role="status" className={tileError ? "bg-amber-50 px-4 py-2 text-xs text-amber-900" : "sr-only"}>
-        {tileError && "Peta dasar OpenStreetMap gagal dimuat. Grid koordinat, penanda, dan jalur tetap tersedia."}
+        {tileError && "Citra satelit gagal dimuat. Grid koordinat, penanda, dan jalur tetap tersedia."}
       </div>
 
       {magmaRadius && showOfficialRadius && (
@@ -422,20 +521,66 @@ export default function GeoMapCanvas({
         </div>
       )}
 
+      {showScenario && (
+        <div className="border-b border-orange-200 bg-orange-50 px-4 py-2 text-xs text-orange-950">
+          <label htmlFor={scenarioControlId} className="block font-bold">Lapisan awan panas</label>
+          <select id={scenarioControlId} value={scenarioChoice} aria-describedby={`${scenarioControlId}-detail`}
+            className="mt-1 min-h-12 max-w-full rounded-md border border-orange-900/55 bg-white px-3 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-900"
+            onChange={(event) => setScenarioChoice(event.target.value)}>
+            <option value={SEMERU_ML_OPTION}>Simulasi ML v2 · {kmFormatter.format(SEMERU_ML_FEATURE.properties.given_runout_km)} km</option>
+            {scenarios && (
+              <optgroup label="Jejak historis EOS-RS">
+                {scenarios.map(({ properties }) => (
+                  <option key={properties.km} value={String(properties.km)}>{kmFormatter.format(properties.km)} km</option>
+                ))}
+              </optgroup>
+            )}
+          </select>
+          <p id={`${scenarioControlId}-detail`} className="mt-1">
+            {showMlScenario ? (
+              <>
+                Skenario riset {mlEventDate} · Perkiraan endapan {kmFormatter.format(scenario.properties.area_km2)} km².
+                Ikuti arahan resmi PVMBG untuk keputusan lapangan.{" "}
+                <a className="font-semibold underline" href={scenario.properties.runout_source}>Laporan jarak luncur MAGMA</a>
+              </>
+            ) : scenario && (
+              <>Potongan jejak satelit EOS-RS 2021 mengikuti jarak rujukan {scenario.properties.referenceDate}. Ikuti arahan resmi PVMBG untuk keputusan lapangan.</>
+            )}
+          </p>
+          {!scenarios && (
+            <p className="mt-1" role="status">{scenarioError ? "Jejak historis sementara tidak tersedia." : "Memuat jejak historis…"}</p>
+          )}
+        </div>
+      )}
       <div ref={mapContainerRef} className={`${heightClass} w-full`} />
 
       {onSelectHazardArea && (
-        <div aria-label="Legenda jenis bahaya" className="border-t border-slate-200 bg-white px-4 py-3 text-xs text-slate-700">
-          <p className="font-bold text-slate-900">Legenda bahaya erupsi</p>
-          <ul className="mt-2 grid gap-2 sm:grid-cols-2">
+        <div aria-label="Legenda jenis bahaya" className="border-t border-slate-200 bg-slate-50 px-4 py-4 text-xs text-slate-700">
+          <p className="text-sm font-bold text-slate-900">Legenda bahaya erupsi</p>
+          <ul className="mt-3 grid gap-2 sm:grid-cols-2">
             {visibleHazards.map(({ name, color, radius }) => (
-              <li key={name} className="flex items-start gap-2">
-                <span aria-hidden="true" className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: color }} />
-                <span>{name} · {radius ? `${kmFormatter.format(radius.meters / 1000)} km · ${radius.source}` : "Data lokasi belum tersedia"}</span>
+              <li key={name}>
+                <button type="button" aria-pressed={selectedHazard?.name === name}
+                  onClick={() => setHazardFilter(selectedHazard?.name === name ? "" : name)}
+                  className="grid w-full cursor-pointer grid-cols-[1.25rem_minmax(0,1fr)_auto] items-center gap-x-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-left hover:border-slate-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-800">
+                  <span aria-hidden="true" className="block border-t-[3px]"
+                    style={{ borderColor: color, borderTopStyle: radius?.sampled ? "dotted" : "dashed" }} />
+                  <span className="font-semibold text-slate-900">{name}</span>
+                  {(radius || (scenario && name === "Awan panas")) && (
+                    <span className="whitespace-nowrap rounded-full bg-slate-100 px-2 py-1 font-bold tabular-nums text-slate-900">
+                      {kmFormatter.format(scenario && name === "Awan panas" ? scenarioKm : radius.meters / 1000)} km
+                    </span>
+                  )}
+                <span className="col-start-2 col-end-4 mt-0.5 text-[11px] text-slate-600">
+                    {scenario && name === "Awan panas" ? scenarioLabel : radius?.source ?? "Data lokasi belum tersedia"}
+                  </span>
+                </button>
               </li>
             ))}
           </ul>
-          <p className="mt-2">Lingkar menunjukkan skala jarak dari pusat gunung. Jarak dari titik KRB menggambarkan cakupan sampel. Untuk batas dampak dan arah, ikuti keterangan pada laporan.</p>
+          {!scenario && (
+            <p className="mt-2">Warna di dalam lingkar membantu membaca skala jarak dari pusat gunung. Jarak dari titik KRB menggambarkan cakupan sampel. Untuk batas dampak dan arah, ikuti keterangan pada laporan.</p>
+          )}
         </div>
       )}
 
