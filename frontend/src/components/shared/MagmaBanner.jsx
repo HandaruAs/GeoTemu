@@ -1,31 +1,41 @@
-export default function MagmaBanner({ magma, notice, fase }) {
+export default function MagmaBanner({ magma, notice, fase, compact = false }) {
   const zone = magma.kind === "zone";
   const note = fase === "saat" ? notice?.catatanSaatKejadian
     : fase === "setelah" ? notice?.catatanPascaKejadian : notice?.rekomendasi;
+  const recommendation = magma.rekomendasi && (
+    <p className="mt-3 whitespace-pre-line text-xs leading-relaxed text-slate-700 sm:text-sm">
+      {magma.rekomendasi}
+    </p>
+  );
 
   return (
-    <section className="rounded-2xl border border-amber-200/90 bg-white/95 p-4 shadow-2xs">
+    <section aria-label="Informasi MAGMA" className={compact ? "geotemu-map-card geotemu-map-bulletin" : "rounded-2xl border border-amber-200/90 bg-white/95 p-4 shadow-2xs"}>
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
         <div className="flex flex-wrap items-center gap-2">
           <span className="rounded-lg bg-red-600 px-3 py-1 text-xs font-bold text-white">
             {magma.status}
           </span>
           <span className="text-xs font-bold text-slate-800">
-            {zone ? "Kawasan Rawan Bencana di titik pusat peta" : "Laporan Aktivitas Gunung Api"}
+            {zone ? "Kawasan Rawan Bencana di titik pusat peta" : "Laporan aktivitas gunung api"}
           </span>
         </div>
 
         {magma.kind && (
           <div className="text-xs text-slate-500">
             {magma.sumber} · {zone ? "Diambil " : "Tanggal laporan "}
-            <strong className="text-slate-700">{magma.updatedAt}</strong>
+            <strong className="whitespace-nowrap text-slate-700">{magma.updatedAt}</strong>
           </div>
         )}
       </div>
 
-      <p className="mt-3 whitespace-pre-line text-xs leading-relaxed text-slate-700 sm:text-sm">
-        {magma.rekomendasi}
-      </p>
+      {compact && recommendation ? (
+        <details className="geotemu-map-disclosure mt-3">
+          <summary>{zone ? "Keterangan zonasi MAGMA" : "Rekomendasi PVMBG"}</summary>
+          {recommendation}
+        </details>
+      ) : (
+        recommendation
+      )}
 
       {zone && (
         <p className="mt-2 text-xs text-slate-500">Laporan aktivitas dan rekomendasi MAGMA belum tersedia.</p>

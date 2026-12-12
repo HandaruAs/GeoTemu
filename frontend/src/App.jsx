@@ -4,21 +4,20 @@ import {
   TUGAS_RELAWAN_MOCK,
 } from "./data/mockGeoTemu";
 import { useLiveGeoTemu } from "./data/liveGeoTemu";
-import QuickLanding from "./components/shared/QuickLanding";
 import IndonesiaMapBackdrop from "./components/shared/IndonesiaMapBackdrop";
 import HeaderBar from "./components/shared/HeaderBar";
 import MagmaBanner from "./components/shared/MagmaBanner";
 import GeoMapCanvas from "./components/shared/GeoMapCanvas";
-import MasyarakatView from "./pages/public/MasyarakatView";
+import PublicMapView from "./pages/public/PublicMapView";
 import RelawanView from "./pages/relawan/RelawanView";
 import KoordinatorGate from "./components/shared/KoordinatorGate";
 
 export default function App() {
-  const inviteMode = new URLSearchParams(window.location.search).get("daftar") === "relawan";
-  const mapArea = new URLSearchParams(window.location.search).get("peta");
+  const params = new URLSearchParams(window.location.search);
+  const inviteMode = params.get("daftar") === "relawan";
+  const mapArea = params.get(inviteMode ? "wilayah" : "peta");
   const directMapArea = WILAYAH_LIST.find(({ id }) => id === mapArea);
-  const [showLanding, setShowLanding] = useState(!inviteMode && !directMapArea);
-  const [selectedArea, setSelectedArea] = useState(directMapArea?.id ?? WILAYAH_LIST[0].id);
+  const [selectedArea, setSelectedArea] = useState(directMapArea?.id ?? (inviteMode ? WILAYAH_LIST[0].id : "semeru"));
   const [role, setRole] = useState(inviteMode ? "relawan" : "masyarakat"); // default: info publik
   const [fase, setFase] = useState("sebelum");
   const [selectedCoords, setSelectedCoords] = useState(null);
@@ -54,11 +53,6 @@ export default function App() {
   const jalanRusakByArea = jalanData.filter(
     (j) => j.areaId === selectedArea
   );
-
-  function handleEnterFromLanding(targetRole) {
-    setRole(targetRole || "masyarakat");
-    setShowLanding(false);
-  }
 
   function handleUpdateTugasStatus(tugasId, newStatus, note, relawanNama) {
     let targetJudul = "";
@@ -123,8 +117,13 @@ export default function App() {
     setRole("masyarakat");
   }
 
-  if (showLanding) {
-    return <QuickLanding magma={magma} onEnterApp={handleEnterFromLanding} />;
+  if (role === "masyarakat") {
+    return (
+      <PublicMapView area={activeWilayah} setSelectedArea={setSelectedArea} setRole={setRole}
+        loggedInRelawan={relawanAccount} loggedInKoordinator={koordinatorAccount} onLogoutRole={handleLogoutRole}
+        magma={magma} notice={bahayaData[selectedArea]} liveBulletin={liveBulletin} zones={zones} researchRisk={risk}
+        poskos={poskos} poskoList={livePoskos} jalanRusakList={jalanRusakByArea} fase={fase} setFase={setFase} />
+    );
   }
 
   return (
@@ -141,7 +140,6 @@ export default function App() {
           loggedInRelawan={relawanAccount}
           loggedInKoordinator={koordinatorAccount}
           onLogoutRole={handleLogoutRole}
-          onBackLanding={() => setShowLanding(true)}
         />
 
         <MagmaBanner magma={magma} notice={bahayaData[selectedArea]} fase={fase} />
@@ -149,32 +147,6 @@ export default function App() {
           <p role="status" className="rounded-xl bg-slate-50 p-3 text-sm text-slate-700">
             {poskos?.error ? "Daftar posko sementara tidak tersedia." : "Memuat daftar posko…"}
           </p>
-        )}
-
-        {role === "masyarakat" && (
-          <MasyarakatView
-            fase={fase}
-            setFase={setFase}
-            poskoList={livePoskos}
-            poskosLoaded={Boolean(poskos?.data)}
-            jalanRusakList={jalanRusakByArea}
-            mapSlot={
-              <GeoMapCanvas
-                wilayah={activeWilayah}
-                onSelectHazardArea={setSelectedArea}
-                magmaZone={liveBulletin?.kind === "zone" ? liveBulletin : null}
-                impactZones={zones?.data}
-                magmaRadius={liveBulletin?.kind === "report" && !liveBulletin.stale ? liveBulletin.radius : null}
-                magmaRecommendation={liveBulletin?.rekomendasi}
-                researchRisk={risk?.data}
-                poskoList={livePoskos}
-                jalanRusakList={fase === "setelah" ? jalanRusakByArea : []}
-                selectedCoords={selectedCoords}
-                onSelectCoords={setSelectedCoords}
-                heightClass="h-[540px] lg:h-[640px]"
-              />
-            }
-          />
         )}
 
         {role === "relawan" && (
