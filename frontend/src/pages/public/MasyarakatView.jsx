@@ -29,49 +29,41 @@ export default function MasyarakatView({
     ),
   ];
 
-  const wilayahAmanTerverifikasi = [
+  const wilayahAmanList = [
     ...safeZones.map((zone, idx) => ({
-      id: zone.id ?? `safe-zone-${idx}`,
-      nama: zone.name || zone.nama || "Wilayah Aman Terverifikasi",
-      keterangan:
-        zone.notes ||
-        zone.keterangan ||
-        "Dinyatakan aman oleh koordinator untuk ditempati/diakses.",
-      status: zone.status || "Aman Ditempati",
+      id: zone.id ?? `safe-${idx}`,
+      nama: zone.name || zone.nama,
+      keterangan: zone.notes || zone.keterangan || "Aman untuk ditempati/diakses",
     })),
     ...poskoList
       .filter((p) => p.status === "Buka")
       .map((p) => ({
-        id: `posko-aman-${p.id}`,
+        id: `posko-${p.id}`,
         nama: p.nama,
-        keterangan: `${p.lokasi}${p.stok ? ` · Logistik: ${p.stok}` : ""}`,
-        status: "Posko Aktif / Aman",
+        keterangan: p.lokasi,
       })),
   ];
 
-  const dampakSaatKejadian =
-    notice?.catatanSaatKejadian ||
-    notice?.rekomendasi ||
-    "Pantau ruas jalan terdampak/rusak terverifikasi dan hindari zona bahaya yang ditetapkan.";
-
-  const dampakPascaKejadian =
-    notice?.catatanPascaKejadian ||
-    notice?.rekomendasi ||
-    "Perhatikan dampak lanjutan (seperti potensi banjir lahar, abu, atau akses bertahap) dan tempati hanya lokasi yang telah diverifikasi aman.";
+  const ringkasanFase =
+    fase === "sebelum"
+      ? `${magma?.status ? `${magma.status} · ` : ""}${
+          magma?.rekomendasi || "Pantau tingkat aktivitas dan rekomendasi resmi."
+        }`
+      : fase === "saat"
+      ? notice?.catatanSaatKejadian ||
+        notice?.rekomendasi ||
+        "Pantau dampak kejadian dan titik jalan rusak/terdampak terverifikasi."
+      : notice?.catatanPascaKejadian ||
+        notice?.rekomendasi ||
+        "Perhatikan dampak lanjutan dan gunakan titik atau wilayah aman yang telah diverifikasi.";
 
   return (
     <div className="space-y-3">
       {/* Situasi Kejadian */}
       <div className="geotemu-map-card">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-base font-extrabold text-slate-900">
-            Situasi Kejadian
-          </h2>
-          <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600">
-            Info Publik (Baca)
-          </span>
-        </div>
-
+        <h2 className="text-base font-extrabold text-slate-900">
+          Situasi Kejadian
+        </h2>
         <div className="mt-3.5 grid grid-cols-3 gap-1.5 rounded-xl bg-slate-100 p-1 text-xs font-bold sm:text-sm">
           {[
             { id: "sebelum", label: "Sebelum" },
@@ -94,50 +86,9 @@ export default function MasyarakatView({
           ))}
         </div>
 
-        {/* Ringkasan sesuai fase */}
-        {fase === "sebelum" && (
-          <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50/80 p-3 text-xs text-amber-950">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-extrabold">
-                Level / Status: {magma?.status || "Status Terpantau MAGMA"}
-              </span>
-              {magma?.updatedAt && (
-                <span className="text-[11px] text-amber-800">
-                  Update: {magma.updatedAt}
-                </span>
-              )}
-            </div>
-            <p className="mt-1.5 leading-relaxed text-amber-900">
-              <strong>Rekomendasi Resmi:</strong>{" "}
-              {magma?.rekomendasi ||
-                "Ikuti arahan resmi PVMBG/MAGMA, siapkan jalur evakuasi, dan pantau pembaruan status kawasan."}
-            </p>
-          </div>
-        )}
-
-        {fase === "saat" && (
-          <div className="mt-3 rounded-xl border border-red-200 bg-red-50/80 p-3 text-xs text-red-950">
-            <p className="font-extrabold">Dampak & Efek Kejadian Saat Ini</p>
-            <p className="mt-1 leading-relaxed text-red-900">
-              {dampakSaatKejadian}
-            </p>
-            <p className="mt-1.5 text-[11px] font-semibold text-red-800">
-              Titik jalan rusak/terdampak yang tampil di bawah telah melalui verifikasi koordinator.
-            </p>
-          </div>
-        )}
-
-        {fase === "setelah" && (
-          <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50/80 p-3 text-xs text-emerald-950">
-            <p className="font-extrabold">Dampak Lanjutan & Pemulihan</p>
-            <p className="mt-1 leading-relaxed text-emerald-900">
-              {dampakPascaKejadian}
-            </p>
-            <p className="mt-1.5 text-[11px] font-semibold text-emerald-800">
-              Gunakan titik/wilayah aman yang sudah ditetapkan koordinator sebagai acuan penempatan/akses.
-            </p>
-          </div>
-        )}
+        <p className="mt-2.5 text-xs leading-relaxed text-slate-600">
+          {ringkasanFase}
+        </p>
 
         {accessRoutesError && (
           <p
@@ -149,46 +100,26 @@ export default function MasyarakatView({
         )}
       </div>
 
-      {/* Wilayah & Tempat Aman Terverifikasi (menonjol pada fase Setelah) */}
-      {fase === "setelah" && (
+      {/* Wilayah Aman Terverifikasi (fase Setelah, tampil bila ada data) */}
+      {fase === "setelah" && wilayahAmanList.length > 0 && (
         <div className="geotemu-map-card">
-          <div className="flex items-center justify-between gap-2">
-            <h3 className="text-base font-extrabold text-slate-900">
-              Wilayah & Tempat Aman Terverifikasi
-            </h3>
-            <span className="text-xs font-semibold text-emerald-700">
-              {wilayahAmanTerverifikasi.length} lokasi
-            </span>
-          </div>
-          <p className="mt-1 text-xs text-slate-500">
-            Lokasi yang dinyatakan aman oleh koordinator untuk ditempati atau diakses kembali.
-          </p>
-
+          <h3 className="text-base font-extrabold text-slate-900">
+            Wilayah & Tempat Aman
+          </h3>
           <div className="mt-3 space-y-2.5">
-            {wilayahAmanTerverifikasi.length === 0 ? (
-              <p className="text-xs text-slate-500">
-                Belum ada titik/wilayah aman terverifikasi yang dipublikasikan koordinator.
-              </p>
-            ) : (
-              wilayahAmanTerverifikasi.map((item) => (
-                <div
-                  key={item.id}
-                  className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-emerald-950 sm:text-sm">
-                      {item.nama}
-                    </span>
-                    <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
-                      {item.status}
-                    </span>
-                  </div>
-                  <p className="mt-1 text-xs leading-relaxed text-emerald-900">
-                    {item.keterangan}
-                  </p>
-                </div>
-              ))
-            )}
+            {wilayahAmanList.map((item) => (
+              <div
+                key={item.id}
+                className="rounded-xl border border-emerald-200/80 bg-emerald-50/60 p-3.5"
+              >
+                <p className="text-xs font-bold text-emerald-950 sm:text-sm">
+                  {item.nama}
+                </p>
+                <p className="mt-1 text-xs text-emerald-800">
+                  {item.keterangan}
+                </p>
+              </div>
+            ))}
           </div>
         </div>
       )}
@@ -283,7 +214,7 @@ export default function MasyarakatView({
           {fase !== "sebelum" && (
             <div className="mt-4 border-t border-slate-200/80 pt-4">
               <p className="text-xs font-bold text-red-800 sm:text-sm">
-                Titik Jalan Rusak / Terdampak Terverifikasi
+                Titik Jalan Rusak Terverifikasi
               </p>
               {roadReportsError ? (
                 <p role="status" className="mt-1.5 text-xs text-red-700 sm:text-sm">
@@ -291,7 +222,7 @@ export default function MasyarakatView({
                 </p>
               ) : jalanRusakList.length === 0 ? (
                 <p className="mt-1.5 text-xs text-slate-500 sm:text-sm">
-                  Belum ada titik jalan rusak/terdampak terverifikasi di kawasan ini.
+                  Belum ada titik jalan rusak terverifikasi di kawasan ini.
                 </p>
               ) : (
                 <div className="mt-2.5 space-y-2.5">

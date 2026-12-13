@@ -294,7 +294,6 @@ export default function GeoMapCanvas({
     if (showLaharPolygon) return { surface: laharPolygon, label: laharPolygon.properties.legend, approximate: true };
     if (showGasEvidence) {
       const polygons = gasEvidence.features.filter((f) => ["Polygon", "MultiPolygon"].includes(f.geometry.type));
-      // A point of emission alone is not a gas exposure footprint.
       if (polygons.length === 1) return { surface: polygons[0], label: gasEvidence.legend, approximate: true };
       return null;
     }
@@ -928,8 +927,8 @@ export default function GeoMapCanvas({
           <MapDetailPanel key="map-detail" panel={panel}>
             {volcanoPanel && (
               <>
-                <div className="geotemu-map-card geotemu-map-layers" hidden>
-                  <div className="volcano-section-heading"><span className="volcano-section-icon"><PanelIcon name="layers" /></span><div><h2>Eksplorasi bahaya</h2><p>Pilih lapisan untuk ditampilkan di peta.</p></div></div>
+                <div className="geotemu-map-card geotemu-map-layers">
+                  <div className="volcano-section-heading"><div><h2>Eksplorasi bahaya</h2><p>Pilih lapisan untuk ditampilkan di peta.</p></div></div>
                   <HazardSelect
                     label="Lapisan bahaya erupsi"
                     value={selectedHazard?.name ?? ""}
