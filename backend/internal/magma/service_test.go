@@ -351,3 +351,76 @@ func TestArea_LetusanTerbaruMeskipOffsetBerbeda(t *testing.T) {
 		t.Errorf("harus memilih yang benar-benar terbaru: %+v", st.Eruption)
 	}
 }
+
+func TestIncidentSnapshot(t *testing.T) {
+	svc, _, clock := newTestService(t)
+	if _, _, ok := svc.IncidentSnapshot("raung", "ven-rau-baru"); ok {
+		t.Fatal("sebelum refresh cache kosong, harus ok=false")
+	}
+
+	svc.Refresh(context.Background())
+
+	if _, _, ok := svc.IncidentSnapshot("raung", ""); ok {
+		t.Fatal("ref kosong harus ok=false")
+	}
+	if _, _, ok := svc.IncidentSnapshot("raung", "tidak-cocok"); ok {
+		t.Fatal("ref tidak cocok harus ok=false")
+	}
+	if _, _, ok := svc.IncidentSnapshot("gunung-lain", "ven-rau-baru"); ok {
+		t.Fatal("area tidak ada di cache harus ok=false")
+	}
+
+	raw, at, ok := svc.IncidentSnapshot("raung", "ven-rau-baru")
+	if !ok {
+		t.Fatal("ref cocok dengan ID letusan harus ok=true")
+	}
+	if at.IsZero() {
+		t.Fatal("fetchedAt tidak boleh kosong")
+	}
+	var doc struct {
+		Data struct {
+			Slug           string `json:"slug"`
+			Level          *struct {
+				Stale bool `json:"stale"`
+			} `json:"level"`
+			LatestEruption *struct {
+				Stale bool `json:"stale"`
+				Item  struct {
+					ID string `json:"id"`
+				} `json:"item"`
+			} `json:"latest_eruption"`
+		} `json:"data"`
+		Meta      Meta   `json:"meta"`
+		FetchedAt string `json:"fetched_at"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatalf("snapshot bukan JSON valid: %v", err)
+	}
+	if doc.Data.Slug != "raung" || doc.Data.LatestEruption == nil || doc.Data.LatestEruption.Item.ID != "ven-rau-baru" {
+		t.Fatalf("isi snapshot tidak sesuai: %s", raw)
+	}
+	if doc.Meta.Source != SourceLabel || doc.FetchedAt == "" {
+		t.Fatalf("snapshot harus memuat SourceLabel dan fetched_at: %s", raw)
+	}
+	if doc.Data.LatestEruption.Stale {
+		t.Fatal("data baru tidak boleh stale")
+	}
+
+	// Ref cocok dengan tanggal status level (Since) juga diterima.
+	if _, _, ok := svc.IncidentSnapshot("semeru", "2026-07-15"); !ok {
+		t.Fatal("ref cocok dengan Level.Since harus ok=true")
+	}
+
+	// Data yang sudah melewati StaleAfter tetap dikembalikan dengan flag stale=true.
+	clock.Advance(20 * time.Minute)
+	rawStale, _, ok := svc.IncidentSnapshot("raung", "ven-rau-baru")
+	if !ok {
+		t.Fatal("data stale harus tetap ok=true")
+	}
+	if err := json.Unmarshal(rawStale, &doc); err != nil {
+		t.Fatalf("snapshot stale bukan JSON valid: %v", err)
+	}
+	if doc.Data.Level == nil || !doc.Data.Level.Stale || doc.Data.LatestEruption == nil || !doc.Data.LatestEruption.Stale {
+		t.Fatalf("flag stale harus true pada snapshot kedaluwarsa: %s", rawStale)
+	}
+}

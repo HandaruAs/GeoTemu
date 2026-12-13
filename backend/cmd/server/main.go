@@ -84,7 +84,6 @@ func main() {
 	routing.Register(api, db, cfg.AppEnv == "development")
 	volunteer.NewHandler(volunteer.NewService(volunteer.NewRepository(db), volunteer.Options{})).Routes(api, tokens)
 	access.NewHandler(access.NewService(access.NewRepository(db))).Routes(api, tokens)
-	operations.NewHandler(db, cfg.UploadDir, cfg.UploadMaxBytes).Routes(api, tokens)
 
 	magmaClient, err := magma.NewHTTPClient(magma.ClientConfig{
 		BaseURL:   cfg.MagmaBaseURL,
@@ -102,6 +101,8 @@ func main() {
 	})
 	go magmaSvc.Run(context.Background())
 	magma.NewHandler(magmaSvc).Routes(api)
+
+	operations.NewHandler(db, cfg.UploadDir, cfg.UploadMaxBytes).WithMagma(magmaSvc).Routes(api, tokens)
 
 	log.Printf("server jalan di :%s (%s)", cfg.Port, cfg.AppEnv)
 	if err := r.Run(":" + cfg.Port); err != nil {
