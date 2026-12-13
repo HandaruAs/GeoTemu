@@ -546,7 +546,6 @@ export default function App() {
           <KoordinatorGate
             account={koordinatorAccount}
             onLoginSuccess={(profile) => handleLoginSuccess(profile, "koordinator")}
-            onLogout={handleLogoutRole}
             notifications={[]}
             laporanMasuk={pendingReports}
             relawanDaftar={volunteers}

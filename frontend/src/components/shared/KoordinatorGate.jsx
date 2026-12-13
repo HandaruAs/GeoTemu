@@ -19,7 +19,6 @@ function haversineKm(from, to) {
 export default function KoordinatorGate({
   account,
   onLoginSuccess,
-  onLogout,
   laporanMasuk = [],
   relawanDaftar = [],
   poskoList = [],
@@ -263,28 +262,19 @@ export default function KoordinatorGate({
           </h2>
         </div>
 
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            aria-expanded={registrationMenuOpen}
-            aria-controls="coordinator-registration"
-            onClick={() => {
-              setRegistrationMenuOpen((open) => !open);
-              setRegistrationFeedback(null);
-              setRegisterForm((current) => ({ ...current, area: selectedArea }));
-            }}
-            className="cursor-pointer rounded-xl bg-red-600 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-red-700"
-          >
-            Daftarkan koordinator &amp; posko
-          </button>
-          <button
-            type="button"
-            onClick={onLogout}
-            className="cursor-pointer rounded-xl border border-slate-200 px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-          >
-            Keluar Koordinator
-          </button>
-        </div>
+        <button
+          type="button"
+          aria-expanded={registrationMenuOpen}
+          aria-controls="coordinator-registration"
+          onClick={() => {
+            setRegistrationMenuOpen((open) => !open);
+            setRegistrationFeedback(null);
+            setRegisterForm((current) => ({ ...current, area: selectedArea }));
+          }}
+          className="cursor-pointer rounded-xl bg-red-600 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-red-700"
+        >
+          Daftarkan koordinator &amp; posko
+        </button>
       </div>
 
       {registrationMenuOpen && (
