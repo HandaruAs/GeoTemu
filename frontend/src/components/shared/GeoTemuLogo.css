@@ -10,6 +10,10 @@
 .geotemu-logo-symbol { width: 38px; height: 38px; }
 .geotemu-logo-wordmark { width: 112px; height: 25px; }
 
+.geotemu-brand .geotemu-logo { gap: 6px; }
+.geotemu-brand .geotemu-logo-symbol { width: 32px; height: 32px; }
+.geotemu-brand .geotemu-logo-wordmark { width: 100px; height: 23px; }
+
 @media (max-width: 759px) {
   .geotemu-brand .geotemu-logo { gap: 4px; }
   .geotemu-brand .geotemu-logo-symbol { width: 30px; height: 30px; }

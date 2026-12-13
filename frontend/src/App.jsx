@@ -470,6 +470,7 @@ export default function App() {
         accessRoutes={accessRoutes?.data ?? []}
         targetLocations={targetLocations?.data ?? []}
         accessRoutesError={accessRoutes?.error}
+        accessRoutesLoaded={Boolean(accessRoutes?.data)}
         roadReportsError={roadReports?.error}
         fase={fase}
         setFase={setFase}
