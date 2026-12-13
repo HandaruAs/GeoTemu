@@ -58,7 +58,9 @@ type Target struct {
 	UpdatedAt time.Time
 }
 
-// RouteStatus berasal dari laporan jalan terverifikasi yang terkait dengan jalur.
+// RouteStatus berasal dari laporan jalan terverifikasi yang terkait dengan
+// jalur: ditautkan lewat access_route_id, atau berada dalam RoadReportRadiusM
+// dari geometrinya (lihat ApplyRoadPoints).
 func RouteStatus(route *Route) (code, label string) {
 	if route.Status != "" && route.StatusLabel != "" {
 		return route.Status, route.StatusLabel
@@ -122,6 +124,11 @@ type Repository interface {
 	CreateRoute(ctx context.Context, poskoID int64, d RouteData) (*Route, error)
 	UpdateRoute(ctx context.Context, poskoID, id int64, p RoutePatch) (*Route, error)
 	DeleteRoute(ctx context.Context, poskoID, id int64) error
+
+	// ListVerifiedRoadPoints mengembalikan semua laporan jalan berstatus
+	// terverifikasi di satu wilayah ("" = semua wilayah), tanpa batas jumlah
+	// supaya tidak ada titik yang terlewat.
+	ListVerifiedRoadPoints(ctx context.Context, areaSlug string) ([]RoadPoint, error)
 
 	ListTargetsPublic(ctx context.Context, areaSlug string) ([]*Target, error)
 	ListTargetsByPosko(ctx context.Context, poskoID int64) ([]*Target, error)
