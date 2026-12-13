@@ -1,0 +1,35 @@
+.geotemu-map-tools.map-mode-switch {
+  gap: 5px;
+  padding: 5px;
+  border-radius: 19px;
+  border: 1px solid rgb(255 255 255 / 75%);
+  background: #f7eef0;
+  box-shadow: 0 6px 24px #35172324, inset 0 1px #ffffffd9;
+}
+@supports (backdrop-filter: blur(1px)) {
+  .geotemu-map-tools.map-mode-switch {
+    background: linear-gradient(135deg, #ffffff9c, #f6dfe980);
+    backdrop-filter: blur(22px) saturate(145%);
+    -webkit-backdrop-filter: blur(22px) saturate(145%);
+  }
+}
+.geotemu-map-tools.map-mode-switch button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  color: #692335;
+  background: transparent;
+  isolation: isolate;
+}
+.geotemu-map-tools.map-mode-switch button:hover { background: #ffffff38; }
+.geotemu-map-tools.map-mode-switch button[aria-pressed="true"] { color: #fff; background: transparent; }
+.map-mode-active { position: absolute; z-index: -1; inset: 0; border-radius: 14px; background: linear-gradient(145deg, #a83c53, #7c2136); box-shadow: inset 0 1px #ffffff40, 0 3px 9px #7c21362b; }
+.map-mode-icon { display: grid; place-items: center; pointer-events: none; }
+.map-mode-tooltip { position: absolute; bottom: calc(100% + 12px); left: 50%; transform: translate(-50%, 4px); padding: 6px 10px; border: 1px solid #ffffff80; border-radius: 9px; background: #fff5f8f2; box-shadow: 0 3px 12px #35172319; color: #572333; font-size: 11px; font-weight: 650; white-space: nowrap; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .16s, transform .16s, visibility .16s; }
+.map-mode-switch button:is(:hover, :focus-visible) .map-mode-tooltip { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
+@media (prefers-reduced-motion: reduce) { .map-mode-tooltip { transition: none; } }

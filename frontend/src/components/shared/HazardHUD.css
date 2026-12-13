@@ -1,0 +1,67 @@
+.hazard-hud { position: absolute; inset: 0; z-index: 4; pointer-events: none; color: #35262d; }
+.hud-glass { position: absolute; pointer-events: auto; border: 1px solid #ffffffe0; border-radius: 20px; background: #fff5f8; box-shadow: 0 8px 28px #3517231c, inset 0 1px #fff; }
+@supports (backdrop-filter: blur(1px)) { .hud-glass { background: linear-gradient(130deg, #fffbf5eF, #f7e1e9d9); backdrop-filter: blur(24px) saturate(125%); -webkit-backdrop-filter: blur(24px) saturate(125%); } }
+.hud-status { top: 96px; left: 50%; translate: -50% 0; display: flex; align-items: center; gap: 12px; padding: 10px 12px; max-width: calc(100% - 44px); }
+.hud-symbol { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 13px; background: #87273810; color: #872738; flex: none; }
+.hud-eyebrow { display: block; color: #8a4859; font-size: 9px; font-weight: 750; letter-spacing: .1em; }
+.hud-status h2 { font-size: 16px; font-weight: 750; line-height: 1.4; }
+.hud-kind { padding: 5px 8px; border: 1px solid #ae798733; border-radius: 8px; font-size: 10px; color: #872738; white-space: nowrap; }
+.hud-close { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 12px; color: #872738; cursor: pointer; background: #ffffff66; }
+.hud-close:hover { background: #fff; }
+.hud-chart { left: 22px; bottom: 114px; width: 264px; padding: 18px; }
+.hud-report { right: 22px; bottom: 114px; width: 300px; padding: 18px; max-height: calc(100% - 300px); overflow: auto; scrollbar-width: thin; }
+.hud-chart h3, .hud-report h3 { margin: 5px 0 14px; font-size: 14px; font-weight: 700; line-height: 1.5; }
+.hud-chart h3 span { float: right; font-size: 11px; color: #86727b; font-weight: 500; }
+.hud-bars { display: grid; gap: 13px; }
+.hud-bar-row { display: grid; grid-template-columns: 1fr auto; column-gap: 8px; text-decoration: none; }
+.hud-bar-label { grid-column: 1 / -1; font-size: 11px; }
+.hud-bar-label small { display: block; font-size: 9px; color: #78616b; }
+.hud-bar-track { display: block; height: 5px; margin-top: 6px; border-radius: 4px; background: #87273812; overflow: hidden; }
+.hud-bar-track > span { display: block; height: 100%; background: linear-gradient(90deg, #cf8b9b, #872738); border-radius: 4px; transform-origin: left; }
+.hud-bar-row b { font-size: 11px; color: #872738; }
+.hud-metric { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid #87273814; }
+.hud-metric strong { font-size: 30px; line-height: 1; white-space: nowrap; letter-spacing: -.04em; }
+.hud-metric small { font-size: 13px; font-weight: 500; }
+.hud-metric > span { font-size: 10px; color: #78616b; }
+.hud-description { font-size: 12px; line-height: 1.75; }
+.hud-note { margin-top: 12px; padding: 9px 11px; border-radius: 10px; background: #fff5dfcc; font-size: 10px; line-height: 1.7; color: #795022; }
+.hud-source { display: flex; justify-content: space-between; gap: 8px; margin-top: 14px; padding-top: 12px; border-top: 1px solid #8727381a; font-size: 11px; font-weight: 650; color: #872738; text-decoration: underline; text-underline-offset: 3px; }
+.hud-footnote { margin-top: 15px; font-size: 9px; line-height: 1.6; color: #78616b; }
+@media (max-width: 759px) {
+ .hud-status { top: 82px; left: 10px; right: 10px; translate: none; max-width: none; gap: 8px; padding: 7px 9px; border-radius: 16px; }
+ .hud-status > div { flex: 1; min-width: 0; } .hud-status h2 { font-size: 13px; } .hud-kind { font-size: 9px; max-width: 88px; white-space: normal; } .hud-symbol { width: 34px; height: 34px; }
+ .hud-chart { top: 161px; bottom: auto; left: 10px; width: 177px; padding: 12px; max-height: 25dvh; overflow: auto; }
+ .hud-report { bottom: 121px; right: 10px; width: min(285px, calc(100% - 20px)); max-height: 26dvh; padding: 13px; }
+ .hud-report h3 { margin-bottom: 9px; } .hud-description { font-size: 11px; } .hud-note { font-size: 9px; } .hud-metric strong { font-size: 25px; }
+}
+
+@media (max-width: 759px) {
+ .geotemu-map-stage:has(.hazard-hud) .leaflet-bottom .leaflet-control-zoom { top: 0; }
+ .hud-report { right: 76px; width: min(285px, calc(100% - 86px)); }
+}
+
+.hud-report { width: 340px; }
+.exposure-basis { font-size: 11px; line-height: 1.6; color: #775763; margin-bottom: 14px; }
+.exposure-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+.exposure-stats > div { padding: 12px 10px; border: 1px solid #ffffffbb; border-radius: 13px; background: #ffffff70; }
+.exposure-stats b { display: block; color: #6f2036; font-size: 25px; letter-spacing: -.04em; }
+.exposure-stats em { font-size: 11px; font-style: normal; letter-spacing: 0; }
+.exposure-stats span, .exposure-stats small { display: block; font-size: 10px; line-height: 1.6; }
+.exposure-stats small { font-size: 9px; color: #78616b; margin-top: 4px; }
+.exposure-results { margin-top: 17px; }
+.exposure-results h4 { font-size: 11px; font-weight: 750; margin-bottom: 7px; }
+.exposure-results li { padding: 8px 0; border-top: 1px solid #87273814; }
+.exposure-results button { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 44px; padding: 5px; border-radius: 8px; text-align: left; cursor: pointer; }
+.exposure-results button:hover { background: #fff8; }
+.exposure-results strong, .exposure-results small { display: block; font-size: 11px; line-height: 1.6; }
+.exposure-results small { font-size: 10px; color: #775763; }
+.exposure-results button > span:last-child { color: #872738; font-size: 22px; }
+.exposure-progress { display: block; height: 4px; border-radius: 3px; background: #87273814; overflow: hidden; margin-top: 5px; }
+.exposure-progress > span { display: block; height: 100%; border-radius: inherit; background: #b87836; }
+.exposure-empty { font-size: 11px; line-height: 1.7; margin-top: 12px; }
+.exposure-source { margin-top: 15px; border-top: 1px solid #87273826; padding-top: 8px; }
+.exposure-source h2 button { padding: 0 6px; transition: background-color .2s ease, color .2s ease; }
+.exposure-source .volcano-accordion-content > div { padding: 8px 4px 4px; }
+.exposure-source .hud-eyebrow { margin-top: 8px; }
+@media (prefers-reduced-motion: reduce) { .exposure-source h2 button, .exposure-source h2 svg { transition: none; } }
+@media (max-width: 759px) { .hud-report { right: 76px; width: min(305px, calc(100% - 86px)); max-height: 34dvh; } .exposure-stats b { font-size: 21px; } }
