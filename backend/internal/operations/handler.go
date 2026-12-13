@@ -50,6 +50,7 @@ func (h *Handler) Routes(api *gin.RouterGroup, tokens *platform.TokenManager) {
 	coord.POST("/incidents/:id/close", h.closeIncident)
 	coord.GET("/tasks", h.listCoordinatorTasks)
 	coord.POST("/tasks", h.createTask)
+	h.registerTaskManagement(coord)
 	coord.GET("/road-reports", h.listCoordinatorRoadReports)
 	coord.POST("/road-reports/:id/verify", h.verifyRoadReport)
 	coord.POST("/road-reports/:id/reject", h.rejectRoadReport)
