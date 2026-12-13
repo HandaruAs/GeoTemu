@@ -1120,7 +1120,7 @@ export default function GeoMapCanvas({
       {canvas}
       {allowPick && (
         <div className="border-t border-slate-100 bg-slate-50 px-4 py-2 text-xs text-slate-600">
-          Klik peta untuk menentukan titik koordinat laporan kondisi jalan.
+          Klik peta untuk memilih titik koordinat.
         </div>
       )}
     </section>

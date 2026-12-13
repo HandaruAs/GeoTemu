@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 
-async function getData(path, signal) {
-  const response = await fetch(path, { signal });
+async function getData(path, signal, cache = "default") {
+  const response = await fetch(path, { signal, cache });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   const { data } = await response.json();
   return data;
@@ -68,7 +68,7 @@ export function useLiveGeoTemu(area) {
         if (!controller.signal.aborted) setTargetLocations({ area, error: true });
       });
 
-    getData(`/api/road-reports?area=${query}`, signal)
+    getData(`/api/road-reports?area=${query}`, signal, "no-store")
       .then((data) => setRoadReports({ area, data }))
       .catch(() => {
         if (!controller.signal.aborted) setRoadReports({ area, error: true });

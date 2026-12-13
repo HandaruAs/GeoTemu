@@ -8,7 +8,7 @@ import MasyarakatView from "./MasyarakatView";
 export default function PublicMapView({
   area, setSelectedArea, setRole, loggedInRelawan, loggedInKoordinator, onLogoutRole, onLoginSuccess,
   magma, notice, liveBulletin, zones, poskos, poskoList, jalanRusakList,
-  accessRoutes, targetLocations, accessRoutesError, accessRoutesLoaded, roadReportsError, fase, setFase,
+  accessRoutes, targetLocations, safeZones = [], accessRoutesError, accessRoutesLoaded, roadReportsError, fase, setFase,
 }) {
   const [panelKind, setPanelKind] = useState(null);
   const [catalog, setCatalog] = useState(null);
@@ -103,10 +103,20 @@ export default function PublicMapView({
         {hasLocalData && <MagmaBanner magma={magma} notice={notice} fase={fase} compact />}
       </>
     ) : (
-      <MasyarakatView fase={fase} setFase={setFase} poskoList={poskoList}
-        poskosLoaded={Boolean(poskos?.data)} poskosError={poskos?.error}
-        jalanRusakList={jalanRusakList} accessRoutes={accessRoutes}
-        accessRoutesError={accessRoutesError} roadReportsError={roadReportsError} />
+      <MasyarakatView
+        fase={fase}
+        setFase={setFase}
+        poskoList={poskoList}
+        poskosLoaded={Boolean(poskos?.data)}
+        poskosError={poskos?.error}
+        jalanRusakList={jalanRusakList}
+        accessRoutes={accessRoutes}
+        safeZones={safeZones}
+        magma={magma}
+        notice={notice}
+        accessRoutesError={accessRoutesError}
+        roadReportsError={roadReportsError}
+      />
     ),
   };
 
