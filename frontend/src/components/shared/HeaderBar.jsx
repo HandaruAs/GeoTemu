@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { apiRequest, setAuthToken } from "../../data/apiClient";
 import "./GeoMapWorkspace.css";
+import GeoTemuLogo from "./GeoTemuLogo";
 
 function UserIcon() {
   return (
@@ -87,8 +88,7 @@ export default function HeaderBar({
     <>
       <header className="geotemu-nav geotemu-glass" data-workspace={publicMap ? "public" : "staff"}>
       <button type="button" className="geotemu-brand" onClick={showMap} aria-label="GeoTemu, kembali ke peta">
-        <span className="geotemu-brand-icon" aria-hidden="true">▲</span>
-        <span>Geo<span className="geotemu-brand-accent">Temu</span></span>
+        <GeoTemuLogo />
       </button>
 
       <nav aria-label="Navigasi utama" className="geotemu-nav-links">
@@ -118,14 +118,14 @@ export default function HeaderBar({
           </div>
         ) : (
           <button ref={loginButton} type="button" className="geotemu-nav-login"
-            aria-haspopup="dialog" aria-expanded={loginOpen} aria-controls={dialogId}
+            aria-label="Login" aria-haspopup="dialog" aria-expanded={loginOpen} aria-controls={dialogId}
             onClick={() => {
               setLoginForm({ email: "", password: "", error: "", submitting: false });
               setShowPassword(false);
               setLoginOpen(true);
             }}>
             <UserIcon />
-            Login
+            <span className="geotemu-nav-login-label">Login</span>
           </button>
         )}
       </div>

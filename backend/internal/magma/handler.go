@@ -27,6 +27,14 @@ func (h *Handler) Routes(api *gin.RouterGroup) {
 	g := api.Group("/magma")
 	g.GET("/latest", h.latest)
 	g.GET("/levels", h.levels)
+	g.GET("/volcanoes", func(c *gin.Context) {
+		snapshot, ok := snap(&h.svc.catalog, h.svc.opt.Now(), h.svc.opt.StaleAfter)
+		if !ok {
+			unavailable(c)
+			return
+		}
+		respond(c, section(snapshot))
+	})
 	g.GET("/areas/:slug", h.area)
 }
 

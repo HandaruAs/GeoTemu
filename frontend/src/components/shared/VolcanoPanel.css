@@ -1,0 +1,82 @@
+.geotemu-map-panel[data-kind="volcano"],
+.geotemu-map-panel[data-kind="catalog"] {
+  --panel-ink: #282327;
+  --panel-muted: #70666a;
+  --panel-accent: #872738;
+  width: min(420px, calc(100% - 44px));
+  background: #faf8f7;
+  border: 1px solid #e9dfe0;
+  border-radius: 24px;
+  box-shadow: 0 12px 48px #31202726, 0 2px 6px #3120270a;
+  color: var(--panel-ink);
+}
+.geotemu-map-panel[data-kind]:not([data-kind="access"]) .geotemu-map-panel-heading {
+  padding: 23px 22px 20px;
+  border-bottom: 1px solid #e9e1e1;
+  background: #fff;
+}
+.volcano-eyebrow { display: flex; align-items: center; gap: 7px; margin-bottom: 10px; color: #872738; font-size: 10px; font-weight: 750; letter-spacing: .1em; }
+.geotemu-map-panel[data-kind]:not([data-kind="access"]) h1 { font-size: 32px; line-height: 1.1; color: #34272c; letter-spacing: -.045em; }
+.geotemu-map-panel[data-kind] h1[tabindex="-1"]:focus { outline: none; }
+.geotemu-map-panel[data-kind] .volcano-location { display: flex; align-items: flex-start; gap: 5px; margin-top: 9px; font-size: 12px; line-height: 1.6; color: #70666a; }
+.volcano-location svg { flex: none; margin-top: 3px; }
+.geotemu-map-panel[data-kind]:not([data-kind="access"]) .geotemu-icon-button { width: 44px; height: 44px; border-radius: 50%; border-color: #eee7e7; background: #faf8f7; transition: background .2s, transform .2s; }
+.geotemu-map-panel[data-kind] .geotemu-icon-button:hover { background: #f5e9ec; transform: rotate(90deg); }
+.geotemu-map-panel[data-kind]:not([data-kind="access"]) .geotemu-map-panel-body { padding: 0 16px 16px; scrollbar-width: thin; scrollbar-color: #d4bfc4 transparent; }
+.volcano-panel-sections { display: flex; flex-direction: column; gap: 12px; }
+.volcano-overview { padding: 20px 4px 4px; }
+.volcano-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.volcano-facts > div + div { padding-left: 20px; border-left: 1px solid #e6dddd; }
+.volcano-facts span, .volcano-facts small { display: block; color: #70666a; font-size: 11px; line-height: 1.5; }
+.volcano-facts strong { display: block; padding: 4px 0; font-size: 23px; letter-spacing: -.035em; font-weight: 750; }
+.volcano-facts em { font-size: 12px; font-weight: 500; font-style: normal; color: #70666a; letter-spacing: 0; }
+.volcano-catalog-source { margin-top: 15px; color: #776b70; font-size: 10px; line-height: 1.7; }
+.volcano-catalog-source span { display: block; }
+.volcano-panel-sections > .geotemu-map-card { margin: 0; padding: 18px; background: #fff; border: 1px solid #ece5e5; border-radius: 17px; }
+.volcano-section-heading { display: flex; align-items: center; gap: 10px; }
+.volcano-section-icon { display: grid; place-items: center; flex: none; width: 36px; height: 36px; color: #872738; background: #f7edf0; border-radius: 11px; }
+.volcano-section-heading > div { flex: 1; min-width: 0; }
+.volcano-section-heading h2 { font-size: 14px; font-weight: 750; letter-spacing: -.02em; line-height: 1.4; }
+.volcano-section-heading p { margin-top: 3px; color: #70666a; font-size: 11px; line-height: 1.5; }
+.volcano-status { flex: none; max-width: 46%; padding: 5px 8px; border-radius: 7px; font-size: 10px; line-height: 1.5; font-weight: 750; background: #edf5ee; color: #28643a; }
+.volcano-status[data-level="2"] { color: #76510b; background: #fff3ce; }
+.volcano-status[data-level="3"] { color: #a33415; background: #fff0e6; }
+.volcano-status[data-level="4"] { color: #a21e30; background: #fce7eb; }
+.volcano-report-date { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; padding: 13px 0; margin-top: 10px; font-size: 11px; color: #70666a; border-top: 1px solid #f0e9ea; }
+.volcano-report-date strong { color: #51444b; font-weight: 600; }
+.volcano-accordion h2 { margin: 0; }
+.volcano-accordion h2 button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; text-align: left; color: #872738; font-size: 12px; line-height: 1.5; font-weight: 700; border: 0; background: transparent; border-radius: 8px; }
+.volcano-accordion h2 button:hover { color: #521325; background: #fcf6f8; }
+.volcano-accordion h2 svg { flex: none; transition: transform .25s; }
+.volcano-accordion-content { overflow: hidden; }
+.volcano-accordion-content > div { padding: 3px 0 12px; }
+.volcano-accordion-content p, .volcano-accordion-content li { font-size: 12px; line-height: 1.75; color: #574d52; }
+.volcano-accordion-content p { margin: 0; }
+.volcano-accordion-content li { padding: 9px 0; border-bottom: 1px solid #eee7e9; }
+.volcano-accordion-content a { color: #872738; }
+.volcano-attribution { margin-top: 10px; padding-top: 12px; border-top: 1px solid #f0e9ea; font-size: 10px; line-height: 1.7; color: #70666a; }
+.volcano-attribution strong { font-weight: 600; }
+.volcano-data-note { margin-top: 8px; padding: 10px; border-radius: 8px; background: #fff6e5; color: #785015; font-size: 11px; line-height: 1.65; }
+.volcano-panel-sections .hazard-select { margin-top: 16px; }
+.volcano-panel-sections .hazard-select-label { font-size: 11px; font-weight: 600; color: #70666a; }
+.volcano-panel-sections .hazard-select-trigger { min-height: 48px; font-size: 13px; border-color: #e1cdd3; background: #fdfbfc; transition: border-color .2s, box-shadow .2s; }
+.volcano-panel-sections .hazard-select-trigger:hover { border-color: #872738; box-shadow: 0 0 0 3px #87273809; }
+.volcano-panel-sections .hazard-select-trigger svg { transition: transform .25s; }
+.volcano-panel-sections .hazard-select-list { overflow: hidden; margin-top: 6px; font-size: 12px; }
+.volcano-panel-sections .hazard-select-list button { min-height: 44px; }
+.volcano-panel-sections > .volcano-runout { padding: 7px 15px; }
+.volcano-panel-sections .geotemu-map-scenario { margin-top: 14px; padding: 13px; background: #f8f3f4; color: #67414b; }
+.volcano-panel-sections .geotemu-map-scenario strong { font-size: 12px; }
+@media (max-width: 759px) {
+  .geotemu-map-panel[data-kind="volcano"], .geotemu-map-panel[data-kind="catalog"] { width: auto; max-height: 62dvh; border-radius: 22px; }
+  .geotemu-map-panel[data-kind]:not([data-kind="access"]) .geotemu-map-panel-heading { padding: 17px 18px 15px; }
+  .geotemu-map-panel[data-kind]:not([data-kind="access"]) h1 { font-size: 28px; }
+  .volcano-eyebrow { margin-bottom: 7px; }
+  .volcano-facts > div + div { padding-left: 12px; }
+  .volcano-section-heading { flex-wrap: wrap; }
+  .volcano-status { max-width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .geotemu-map-panel[data-kind] *, .geotemu-map-panel[data-kind] *::after { transition: none !important; }
+  .geotemu-map-panel[data-kind] .geotemu-icon-button:hover { transform: none; }
+}

@@ -1,3 +1,6 @@
+import AnimatedAccordion from "../ui/AnimatedAccordion";
+import PanelIcon from "../ui/PanelIcon";
+
 export default function MagmaBanner({ magma, notice, fase, compact = false }) {
   const zone = magma.kind === "zone";
   const note = fase === "saat" ? notice?.catatanSaatKejadian
@@ -6,6 +9,22 @@ export default function MagmaBanner({ magma, notice, fase, compact = false }) {
     <p className="mt-3 whitespace-pre-line text-xs leading-relaxed text-slate-700 sm:text-sm">
       {magma.rekomendasi}
     </p>
+  );
+
+  if (compact) return (
+    <section aria-label="Informasi MAGMA" className="geotemu-map-card geotemu-map-bulletin volcano-bulletin">
+      <div className="volcano-section-heading">
+        <span className="volcano-section-icon"><PanelIcon name="shield" /></span>
+        <div><h2>{zone ? "Informasi kawasan" : "Laporan aktivitas"}</h2><p>{magma.sumber || "MAGMA Indonesia, PVMBG"}</p></div>
+        <span className="volcano-status" data-level={/IV|Awas/i.test(magma.status) ? "4" : /III|Siaga/i.test(magma.status) ? "3" : /II|Waspada/i.test(magma.status) ? "2" : "1"}>{magma.status}</span>
+      </div>
+      {magma.updatedAt && <p className="volcano-report-date"><PanelIcon name="clock" size={14} />{zone ? "Diambil " : "Tanggal laporan "}<strong>{magma.updatedAt}</strong></p>}
+      {recommendation && <AnimatedAccordion title={zone ? "Keterangan zonasi MAGMA" : "Rekomendasi PVMBG"}>{recommendation}</AnimatedAccordion>}
+      {zone && <p className="volcano-data-note">Laporan aktivitas dan rekomendasi MAGMA belum tersedia.</p>}
+      {magma.stale && <p className="volcano-data-note">Menampilkan data tersimpan. Pembaruan MAGMA tertunda.</p>}
+      {notice && <p className="volcano-data-note"><strong>Catatan koordinator (sesi ini)</strong> · {notice.status} {note || notice.rekomendasi}</p>}
+      <p className="volcano-attribution">Bersumber dari <strong>MAGMA Indonesia, PVMBG</strong>. GeoTemu <strong>bukan kanal peringatan resmi PVMBG</strong>.</p>
+    </section>
   );
 
   return (
