@@ -260,6 +260,7 @@ export default function App() {
     try {
       await apiRequest(`/api/coordinator/road-reports/${reportId}/${approved ? "verify" : "reject"}`, { method: "POST" });
       coordinator.refresh();
+      if (approved) liveData.refresh();
       setOperationError("");
       return true;
     } catch (error) {
@@ -276,6 +277,7 @@ export default function App() {
         body: { status: statusMap[status] || status },
       });
       coordinator.refresh();
+      liveData.refresh();
       setOperationError("");
       return true;
     } catch (error) {
@@ -470,6 +472,7 @@ export default function App() {
         accessRoutes={accessRoutes?.data ?? []}
         targetLocations={targetLocations?.data ?? []}
         accessRoutesError={accessRoutes?.error}
+        accessRoutesLoaded={Boolean(accessRoutes?.data)}
         roadReportsError={roadReports?.error}
         fase={fase}
         setFase={setFase}

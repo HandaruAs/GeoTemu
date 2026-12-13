@@ -8,25 +8,46 @@ import MasyarakatView from "./MasyarakatView";
 export default function PublicMapView({
   area, setSelectedArea, setRole, loggedInRelawan, loggedInKoordinator, onLogoutRole, onLoginSuccess,
   magma, notice, liveBulletin, zones, poskos, poskoList, jalanRusakList,
-  accessRoutes, targetLocations, accessRoutesError, roadReportsError, fase, setFase,
+  accessRoutes, targetLocations, safeZones = [], accessRoutesError, accessRoutesLoaded, roadReportsError, fase, setFase,
 }) {
   const [panelKind, setPanelKind] = useState(null);
   const [catalog, setCatalog] = useState(null);
   const [catalogError, setCatalogError] = useState(false);
+  const [catalogRetry, setCatalogRetry] = useState(0);
   const [selectedVolcano, setSelectedVolcano] = useState(null);
   const panelTrigger = useRef(null);
 
   useEffect(() => {
     const controller = new AbortController();
-    fetch("/api/magma/volcanoes", { signal: controller.signal })
-      .then((response) => {
+    let timer;
+    async function loadCatalog() {
+      let nextRefresh = 120000;
+      try {
+        const response = await fetch("/api/magma/volcanoes", {
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]),
+        });
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        return response.json();
-      })
-      .then(({ data }) => setCatalog(data))
-      .catch(() => { if (!controller.signal.aborted) setCatalogError(true); });
-    return () => controller.abort();
-  }, []);
+        const { data } = await response.json();
+        if (!Array.isArray(data?.item) || !data.item.some((item) =>
+          Number.isFinite(item?.ga_lat_gapi) && Number.isFinite(item?.ga_lon_gapi))) {
+          throw new Error("Katalog gunung tidak memuat koordinat.");
+        }
+        if (controller.signal.aborted) return;
+        setCatalog(data);
+        setCatalogError(false);
+      } catch {
+        if (controller.signal.aborted) return;
+        setCatalogError(true);
+        nextRefresh = 10000;
+      }
+      timer = setTimeout(loadCatalog, nextRefresh);
+    }
+    loadCatalog();
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [catalogRetry]);
 
   const volcanoes = useMemo(() => catalog ? catalog.item.map((item) => ({
     id: item.ga_code === "SMR" ? "semeru" : item.ga_code === "RAU" ? "raung" : item.ga_code,
@@ -82,10 +103,20 @@ export default function PublicMapView({
         {hasLocalData && <MagmaBanner magma={magma} notice={notice} fase={fase} compact />}
       </>
     ) : (
-      <MasyarakatView fase={fase} setFase={setFase} poskoList={poskoList}
-        poskosLoaded={Boolean(poskos?.data)} poskosError={poskos?.error}
-        jalanRusakList={jalanRusakList} accessRoutes={accessRoutes}
-        accessRoutesError={accessRoutesError} roadReportsError={roadReportsError} />
+      <MasyarakatView
+        fase={fase}
+        setFase={setFase}
+        poskoList={poskoList}
+        poskosLoaded={Boolean(poskos?.data)}
+        poskosError={poskos?.error}
+        jalanRusakList={jalanRusakList}
+        accessRoutes={accessRoutes}
+        safeZones={safeZones}
+        magma={magma}
+        notice={notice}
+        accessRoutesError={accessRoutesError}
+        roadReportsError={roadReportsError}
+      />
     ),
   };
 
@@ -102,7 +133,13 @@ export default function PublicMapView({
           }
         }}
         loggedInRelawan={loggedInRelawan} loggedInKoordinator={loggedInKoordinator} onLogoutRole={onLogoutRole} onLoginSuccess={onLoginSuccess} />
-      {catalogError && <p role="status" className="absolute top-24 left-4 z-2 rounded-xl bg-white px-3 py-2 text-sm">Katalog gunung MAGMA sementara belum tersedia.</p>}
+      {catalogError && <div className="absolute top-24 left-4 z-2 max-w-[calc(100%-2rem)] rounded-xl bg-white px-3 py-2 text-sm shadow-sm">
+        <p role="status">{catalog
+          ? "Pembaruan katalog MAGMA tertunda. Menampilkan data terakhir; mencoba lagi otomatis."
+          : `Katalog MAGMA belum tersedia. Sementara menampilkan ${WILAYAH_LIST.length} gunung cadangan; mencoba lagi otomatis.`}</p>
+        <button type="button" className="mt-1 min-h-11 cursor-pointer font-bold text-[#872738] underline underline-offset-2"
+          onClick={() => setCatalogRetry((value) => value + 1)}>Coba lagi</button>
+      </div>}
       {!catalog && !catalogError && <p role="status" className="absolute top-24 left-4 z-2 rounded-xl bg-white px-3 py-2 text-sm">Memuat peta dan katalog gunung MAGMA…</p>}
       {(catalog || catalogError) && <GeoMapCanvas wilayah={panelKind === "volcano" ? volcano : area} overviewAreas={volcanoes} onSelectVolcano={selectVolcano} panel={panel}
         magmaZone={liveBulletin?.kind === "zone" ? liveBulletin : null}
@@ -111,6 +148,7 @@ export default function PublicMapView({
         poskoList={poskoList}
         jalanRusakList={fase === "sebelum" ? [] : jalanRusakList}
         accessRoutes={accessRoutes}
+        exposureStatus={{ poskos: poskos?.error ? "error" : poskos?.data ? "ready" : "loading", routes: accessRoutesError ? "error" : accessRoutesLoaded ? "ready" : "loading" }}
         targetLocations={targetLocations} />}
     </main>
   );

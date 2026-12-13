@@ -26,6 +26,16 @@ function EyeIcon({ visible }) {
   );
 }
 
+function CloseIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
+      strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+      <path d="M18 6 6 18" />
+      <path d="m6 6 12 12" />
+    </svg>
+  );
+}
+
 export default function HeaderBar({
   wilayahList, selectedArea, setSelectedArea, role, setRole,
   loggedInRelawan, loggedInKoordinator, onLogoutRole,
@@ -87,50 +97,50 @@ export default function HeaderBar({
   return (
     <>
       <header className="geotemu-nav geotemu-glass" data-workspace={publicMap ? "public" : "staff"}>
-      <button type="button" className="geotemu-brand" onClick={showMap} aria-label="GeoTemu, kembali ke peta">
-        <GeoTemuLogo />
-      </button>
-
-      <nav aria-label="Navigasi utama" className="geotemu-nav-links">
-        <button type="button" className="geotemu-nav-link" aria-pressed={publicMap && !accessOpen} onClick={showMap}>
-          Peta
+        <button type="button" className="geotemu-brand" onClick={showMap} aria-label="GeoTemu, kembali ke peta">
+          <GeoTemuLogo />
         </button>
-        {publicMap ? (
-          <button type="button" className="geotemu-nav-link" aria-expanded={accessOpen}
-            aria-controls={accessOpen ? "geotemu-map-details" : undefined} onClick={onShowAccess}>
-            Posko &amp; akses
-          </button>
-        ) : (
-          <select aria-label="Pilih Kawasan" value={selectedArea} onChange={(event) => setSelectedArea(event.target.value)}>
-            {wilayahList.map(({ id, nama }) => <option key={id} value={id}>{nama}</option>)}
-          </select>
-        )}
-      </nav>
 
-      <div className="geotemu-nav-account">
-        {session ? (
-          <div className="geotemu-nav-session-controls">
-            <span className="geotemu-nav-login geotemu-nav-role">
+        <nav aria-label="Navigasi utama" className="geotemu-nav-links">
+          <button type="button" className="geotemu-nav-link" aria-pressed={publicMap && !accessOpen} onClick={showMap}>
+            Peta
+          </button>
+          {publicMap ? (
+            <button type="button" className="geotemu-nav-link" aria-expanded={accessOpen}
+              aria-controls={accessOpen ? "geotemu-map-details" : undefined} onClick={onShowAccess}>
+              Posko &amp; akses
+            </button>
+          ) : (
+            <select aria-label="Pilih Kawasan" value={selectedArea} onChange={(event) => setSelectedArea(event.target.value)}>
+              {wilayahList.map(({ id, nama }) => <option key={id} value={id}>{nama}</option>)}
+            </select>
+          )}
+        </nav>
+
+        <div className="geotemu-nav-account">
+          {session ? (
+            <div className="geotemu-nav-session-controls">
+              <span className="geotemu-nav-login geotemu-nav-role">
+                <UserIcon />
+                {role === "relawan" ? "Relawan" : "Koordinator"}
+              </span>
+              <button type="button" className="geotemu-nav-logout" onClick={onLogoutRole}>Keluar</button>
+            </div>
+          ) : (
+            <button ref={loginButton} type="button" className="geotemu-nav-login"
+              aria-label="Login" aria-haspopup="dialog" aria-expanded={loginOpen} aria-controls={dialogId}
+              onClick={() => {
+                setLoginForm({ email: "", password: "", error: "", submitting: false });
+                setShowPassword(false);
+                setLoginOpen(true);
+              }}>
               <UserIcon />
-              {role === "relawan" ? "Relawan" : "Koordinator"}
-            </span>
-            <button type="button" className="geotemu-nav-logout" onClick={onLogoutRole}>Keluar</button>
-          </div>
-        ) : (
-          <button ref={loginButton} type="button" className="geotemu-nav-login"
-            aria-label="Login" aria-haspopup="dialog" aria-expanded={loginOpen} aria-controls={dialogId}
-            onClick={() => {
-              setLoginForm({ email: "", password: "", error: "", submitting: false });
-              setShowPassword(false);
-              setLoginOpen(true);
-            }}>
-            <UserIcon />
-            <span className="geotemu-nav-login-label">Login</span>
-          </button>
-        )}
-      </div>
-
+              <span className="geotemu-nav-login-label">Login</span>
+            </button>
+          )}
+        </div>
       </header>
+
       {loginOpen && createPortal(
         <div className="geotemu-login-overlay">
           <section id={dialogId} className="geotemu-login-dialog geotemu-glass" role="dialog"
@@ -140,8 +150,15 @@ export default function HeaderBar({
                 <h2 id={`${dialogId}-title`}>Login GeoTemu</h2>
                 <p>Masuk dengan email dan kata sandi akunmu.</p>
               </div>
-              <button type="button" className="geotemu-login-close" aria-label="Tutup login"
-                disabled={loginForm.submitting} onClick={() => setLoginOpen(false)}>×</button>
+              <button
+                type="button"
+                className="geotemu-login-close"
+                aria-label="Tutup login"
+                disabled={loginForm.submitting}
+                onClick={() => setLoginOpen(false)}
+              >
+                <CloseIcon />
+              </button>
             </div>
             <form className="geotemu-login-form" onSubmit={handleLogin}>
               <label>

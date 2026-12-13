@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import "./GeoMapCanvas.css";
@@ -19,6 +20,12 @@ import HazardSelect from "./HazardSelect";
 import AnimatedContent from "../ui/AnimatedContent";
 import AnimatedAccordion from "../ui/AnimatedAccordion";
 import PanelIcon from "../ui/PanelIcon";
+import MapModeSwitch from "./MapModeSwitch";
+import AnimatedMapScale from "./AnimatedMapScale";
+import HazardDock from "./HazardDock";
+import HazardHUD from "./HazardHUD";
+import { circle } from "@turf/circle";
+import { analyzeExposure } from "../../data/hazardExposure";
 
 const volcanoIcon = L.icon({
   iconUrl: volcanoIconUrl,
@@ -103,8 +110,9 @@ function createFallbackGridLayer() {
   return new GridFallback({ zIndex: 0 });
 }
 
-function boundsOptions(map, panelOpen, maxZoom) {
+function boundsOptions(map, panelOpen, maxZoom, hud = false) {
   const { x, y } = map.getSize();
+  if (hud) return { paddingTopLeft: x >= 760 ? [80, 180] : [28, Math.min(240, y * .28)], paddingBottomRight: x >= 760 ? [80, 170] : [28, Math.min(320, y * .36)], maxZoom, animate: false };
   if (!panelOpen) return { padding: [24, 24], maxZoom, animate: false };
   return {
     paddingTopLeft: [24, 96],
@@ -123,15 +131,39 @@ function moveToBounds(map, bounds, options) {
 }
 
 function MapDetailPanel({ panel, children }) {
+  const present = useIsPresent();
+  const reduce = useReducedMotion();
   const heading = useRef(null);
+  const panelRef = useRef(null);
+  const [contentHeight, setContentHeight] = useState(null);
   const titleId = useId();
+
+  useEffect(() => {
+    if (panel.kind === "access") return;
+    const root = panelRef.current;
+    const header = root.querySelector(".geotemu-map-panel-heading");
+    const body = root.querySelector(".geotemu-map-panel-body");
+    const content = body.firstElementChild;
+    const observer = new ResizeObserver(() => {
+      const styles = getComputedStyle(body);
+      setContentHeight(Math.ceil(header.getBoundingClientRect().height + content.getBoundingClientRect().height
+        + parseFloat(styles.paddingTop) + parseFloat(styles.paddingBottom) + 2));
+    });
+    observer.observe(header);
+    observer.observe(content);
+    return () => observer.disconnect();
+  }, [panel.kind, panel.title]);
 
   useEffect(() => {
     heading.current.focus({ preventScroll: true });
   }, [panel.title]);
 
   return (
-    <aside id="geotemu-map-details" className="geotemu-map-panel geotemu-glass" data-kind={panel.kind} aria-labelledby={titleId}>
+    <motion.aside ref={panelRef} id="geotemu-map-details" className="geotemu-map-panel geotemu-glass" data-kind={panel.kind} aria-labelledby={titleId}
+      inert={!present} initial={{ x: reduce ? 0 : 32, opacity: 0 }} animate={{ x: 0, opacity: 1, height: panel.kind === "access" ? "auto" : contentHeight ?? "auto" }}
+      exit={{ x: reduce ? 0 : "calc(100% + 24px)", opacity: 0 }}
+      transition={{ duration: reduce ? 0 : .32, ease: [.22, .8, .25, 1] }}
+      style={{ animation: "none", pointerEvents: present ? "auto" : "none" }}>
       <div className="geotemu-map-panel-heading">
         <div>
           {panel.kind !== "access" && <span className="volcano-eyebrow"><PanelIcon name="mountain" size={15} /> INFORMASI GUNUNG API</span>}
@@ -153,7 +185,7 @@ function MapDetailPanel({ panel, children }) {
           </AnimatedContent>
         )}
       </div>
-    </aside>
+    </motion.aside>
   );
 }
 
@@ -166,6 +198,7 @@ export default function GeoMapCanvas({
   impactZones,
   magmaRadius,
   magmaRecommendation,
+  exposureStatus,
   poskoList = [],
   jalanRusakList = [],
   accessRoutes = [],
@@ -183,6 +216,7 @@ export default function GeoMapCanvas({
   const layersGroupRef = useRef(null);
   const radiusBoundsRef = useRef(null);
   const overviewPositionedRef = useRef(false);
+  const positionedOverviewBoundsRef = useRef(null);
   const basemapLayersRef = useRef([]);
   const fallbackLayerRef = useRef(null);
   const [basemapMode, setBasemapMode] = useState("satellite");
@@ -253,6 +287,59 @@ export default function GeoMapCanvas({
     }));
   }, [hasAshfallReport, hasAvalancheEvidence, hasGasEvidence, hasLaharPolygon, hasLavaPolygons, magmaRadius, points, rockReference, runoutCenter, runoutReports, selectedHazard, useLiveRockRadius]);
 
+  function selectExposureSurface() {
+    if (!volcanoPanel || !selectedHazard) return null;
+    if (scenario) return { surface: scenario, label: scenarioLabel, approximate: false };
+    if (showLavaPolygon) return { surface: lavaPolygon, label: "Jejak lava historis · perkiraan digitasi", approximate: true };
+    if (showLaharPolygon) return { surface: laharPolygon, label: laharPolygon.properties.legend, approximate: true };
+    if (showGasEvidence) {
+      const polygons = gasEvidence.features.filter((f) => ["Polygon", "MultiPolygon"].includes(f.geometry.type));
+      if (polygons.length === 1) return { surface: polygons[0], label: gasEvidence.legend, approximate: true };
+      return null;
+    }
+    const radius = showAshfallReport ? { center: ashfallReport.center, meters: ashfallReport.radiusMeters } : visibleHazards[0]?.radius;
+    if (!radius?.meters || !radius.center) return null;
+    return {
+      surface: circle([radius.center[1], radius.center[0]], radius.meters / 1000, { steps: 128 }),
+      label: showAshfallReport ? "Lingkaran acuan abu · bukan sebaran abu aktual" : radius.source,
+      approximate: true,
+    };
+  }
+  const exposureSurface = selectExposureSurface();
+  const exposureGeometry = exposureSurface?.surface;
+
+  const exposure = analyzeExposure({
+    surface: exposureGeometry,
+    poskos: poskoList.filter((p) => !p.areaId || p.areaId === wilayah?.id),
+    routes: accessRoutes.filter((r) => !r.area || r.area === wilayah?.id),
+  });
+
+  useEffect(() => {
+    if (!volcanoPanel || !selectedHazard || !exposure.available) return;
+    const map = mapInstanceRef.current;
+    const group = L.featureGroup().addTo(map);
+    L.geoJSON(exposure.segments, {
+      pane: "exposurePane",
+      style: { color: "#facc15", weight: 6, opacity: .95, className: "geotemu-exposed-route" },
+      onEachFeature: (feature, layer) => {
+        const popup = document.createElement("span");
+        popup.textContent = `${feature.properties.name} · Segmentasi hasil analisis GeoTemu. Periksa kondisi lapangan.`;
+        layer.bindPopup(popup);
+      },
+    }).addTo(group);
+    exposure.poskos.forEach((posko) => L.circleMarker([posko.lat, posko.lng], {
+      radius: 14, color: "#facc15", weight: 3, fill: false, interactive: false,
+    }).addTo(group));
+    return () => group.remove();
+  }, [exposure, selectedHazard, volcanoPanel]);
+
+  function inspectExposure(item) {
+    const map = mapInstanceRef.current;
+    const bounds = item.geometry ? L.geoJSON(item.geometry).getBounds()
+      : L.latLng(item.lat, item.lng).toBounds(700);
+    moveToBounds(map, bounds, boundsOptions(map, true, 15, true));
+  }
+
   useEffect(() => {
     if (!showScenario || scenarios) return;
     const controller = new AbortController();
@@ -277,8 +364,9 @@ export default function GeoMapCanvas({
   useEffect(() => {
     const container = mapContainerRef.current;
     const map = L.map(container, { zoomControl: !isWorkspace, fadeAnimation: !isWorkspace });
+    map.createPane("exposurePane").style.zIndex = "450";
     if (isWorkspace) L.control.zoom({ position: "bottomright" }).addTo(map);
-    L.control.scale({ imperial: false, position: isWorkspace ? "bottomright" : "bottomleft" }).addTo(map);
+    new AnimatedMapScale({ imperial: false, position: isWorkspace ? "bottomright" : "bottomleft" }).addTo(map);
     fallbackLayerRef.current = createFallbackGridLayer();
     layersGroupRef.current = L.layerGroup().addTo(map);
     mapInstanceRef.current = map;
@@ -296,6 +384,7 @@ export default function GeoMapCanvas({
       layersGroupRef.current = null;
       mapInstanceRef.current = null;
       overviewPositionedRef.current = false;
+      positionedOverviewBoundsRef.current = null;
     };
   }, [isWorkspace]);
 
@@ -393,9 +482,10 @@ export default function GeoMapCanvas({
   useEffect(() => {
     const map = mapInstanceRef.current;
     if (isWorkspace && !panelOpen) {
-      if (!overviewPositionedRef.current && overviewBounds?.isValid()) {
+      if (overviewBounds?.isValid() && (!overviewPositionedRef.current || !positionedOverviewBoundsRef.current?.equals(overviewBounds))) {
         map.fitBounds(overviewBounds, { paddingTopLeft: [40, 96], paddingBottomRight: [40, 96], maxZoom: 10, animate: false });
         overviewPositionedRef.current = true;
+        positionedOverviewBoundsRef.current = overviewBounds;
       }
     } else if (panelOpen && overviewPositionedRef.current) {
       const center = volcanoPanel && runoutCenter ? runoutCenter : [latitude, longitude];
@@ -616,7 +706,7 @@ export default function GeoMapCanvas({
       if (scenario && runoutCenter) bounds.extend(runoutCenter);
       radiusBoundsRef.current = bounds;
       if (selectedHazard) {
-        moveToBounds(map, bounds, boundsOptions(map, true, showLavaPolygon || showAvalanche ? 15 : showLaharPolygon || showAshfallReport || showGasEvidence ? 13 : zoom));
+        moveToBounds(map, bounds, boundsOptions(map, true, showLavaPolygon || showAvalanche ? 15 : showLaharPolygon || showAshfallReport || showGasEvidence ? 13 : zoom, Boolean(selectedHazard)));
       }
     }
     return () => {
@@ -779,6 +869,38 @@ export default function GeoMapCanvas({
   }
 
   const canvas = <div ref={mapContainerRef} className={isWorkspace ? "geotemu-map-canvas" : `${heightClass} w-full`} />;
+  const hudReport = visibleReports[0];
+  const hudSpatial = showLavaPolygon ? lavaPolygon.properties : showLaharPolygon ? laharPolygon.properties
+    : showAshfallReport ? ashfallReport : showAvalanche ? avalancheEvidence : showGasEvidence ? gasEvidence : null;
+  const hudEvidence = scenario ? {
+    kind: "Simulasi", title: scenarioLabel,
+    description: `Jarak acuan ${kmFormatter.format(scenarioKm)} km. Perkiraan endapan ${kmFormatter.format(scenario.properties.area_km2)} km².`,
+    metricLabel: showRaungScenario ? "Jarak asumsi skenario" : "Jarak acuan model",
+    note: showRaungScenario ? "Model transfer belum divalidasi di Raung. Jarak skenario bukan pengamatan atau pembatasan resmi."
+      : "Poligon riset, bukan batas resmi kawasan rawan bencana atau prediksi kejadian berikutnya.",
+    source: scenario.properties.runout_source || scenario.properties.terrain_source,
+    sourceLabel: scenario.properties.runout_source ? "Laporan jarak acuan MAGMA" : "Sumber medan model · BIG",
+  } : hudSpatial ? {
+    ...hudSpatial, kind: showGasEvidence ? "Bukti sumber emisi" : "Arsip / historis",
+    title: hudSpatial.title || `${selectedHazard?.name} · ${hudSpatial.period || wilayah.gunung}`,
+    source: hudSpatial.source || hudSpatial.sources?.[0]?.url,
+    sourceLabel: hudSpatial.sourceLabel || hudSpatial.sources?.[0]?.label,
+    note: showAshfallReport ? "Lingkaran acuan bukan gambaran sebaran abu di seluruh area."
+      : showLavaPolygon ? "Batas merupakan perkiraan digitasi jejak historis." : undefined,
+  } : showRockReference ? {
+    kind: "Acuan pembatasan", title: useLiveRockRadius ? "Pembatasan PVMBG" : rockReference.source,
+    description: useLiveRockRadius ? magmaRecommendation : rockReference.description,
+    source: useLiveRockRadius ? "https://magma.esdm.go.id/" : rockReference.url,
+    sourceLabel: useLiveRockRadius ? "MAGMA Indonesia · PVMBG" : rockReference.label,
+    note: "Radius acuan tidak menunjukkan titik jatuh batu.",
+  } : {
+    kind: hudReport ? "Arsip laporan" : "Data terbatas",
+    title: hudReport ? `${selectedHazard?.name} · ${hudReport.date}` : selectedHazard?.name,
+    description: hudReport ? `${hudReport.advisory ? "Acuan pembatasan historis" : "Jarak pengamatan"} ${kmFormatter.format(hudReport.toKm)} km ke ${hudReport.direction}.`
+      : "Belum tersedia laporan atau geometri yang cukup untuk bahaya ini pada gunung yang dipilih.",
+    source: hudReport?.source,
+  };
+  const hudDistance = scenario ? scenarioKm : showAshfallReport ? ashfallReport.radiusMeters / 1000 : visibleHazards[0]?.radius?.meters / 1000;
   const satelliteNotice = (
     <div role="status" className={tileError || tilesLoading ? "geotemu-tile-notice bg-white px-4 py-2 text-xs text-slate-800" : "sr-only"}>
       {tileError ? `${MAP_MODES.find(({ value }) => value === basemapMode).label} belum tersedia. Grid koordinat aktif; penanda dan jalur tetap tampil.` : tilesLoading ? "Memuat peta dasar…" : ""}
@@ -790,19 +912,23 @@ export default function GeoMapCanvas({
       <section aria-label="Peta Kawasan" className="geotemu-map-stage" data-panel={panelOpen ? "open" : "closed"}>
         {canvas}
         {satelliteNotice}
-        <div className="geotemu-map-tools geotemu-glass" role="group" aria-label="Mode peta">
-          {MAP_MODES.map(({ value, label }) => (
-            <button key={value} type="button" aria-pressed={basemapMode === value} onClick={() => setBasemapMode(value)}>
-              {label}
-            </button>
-          ))}
-        </div>
-        {panel && (
-          <MapDetailPanel panel={panel}>
+        <MapModeSwitch modes={MAP_MODES} value={basemapMode} onChange={setBasemapMode} />
+        <AnimatePresence>
+          {volcanoPanel && <HazardDock key="hazard-dock" hazards={ERUPTION_HAZARDS} value={hazardFilter} onChange={setHazardFilter} />}
+        </AnimatePresence>
+        <AnimatePresence mode="wait">
+          {volcanoPanel && selectedHazard && <HazardHUD key={`${wilayah.id}-${hazardFilter}`} name={hazardFilter}
+            volcano={wilayah.gunung} index={ERUPTION_HAZARDS.indexOf(selectedHazard)} evidence={hudEvidence}
+            reports={visibleReports} distance={hudDistance} onClose={() => setHazardFilter("")}
+            exposure={exposure} exposureSurface={exposureSurface} exposureStatus={exposureStatus} onInspect={inspectExposure} />}
+        </AnimatePresence>
+        <AnimatePresence>
+        {panel && !(volcanoPanel && selectedHazard) && (
+          <MapDetailPanel key="map-detail" panel={panel}>
             {volcanoPanel && (
               <>
                 <div className="geotemu-map-card geotemu-map-layers">
-                  <div className="volcano-section-heading"><span className="volcano-section-icon"><PanelIcon name="layers" /></span><div><h2>Eksplorasi bahaya</h2><p>Pilih lapisan untuk ditampilkan di peta.</p></div></div>
+                  <div className="volcano-section-heading"><div><h2>Eksplorasi bahaya</h2><p>Pilih lapisan untuk ditampilkan di peta.</p></div></div>
                   <HazardSelect
                     label="Lapisan bahaya erupsi"
                     value={selectedHazard?.name ?? ""}
@@ -955,6 +1081,7 @@ export default function GeoMapCanvas({
             )}
           </MapDetailPanel>
         )}
+        </AnimatePresence>
       </section>
     );
   }
@@ -992,7 +1119,7 @@ export default function GeoMapCanvas({
       {canvas}
       {allowPick && (
         <div className="border-t border-slate-100 bg-slate-50 px-4 py-2 text-xs text-slate-600">
-          Klik peta untuk menentukan titik koordinat laporan kondisi jalan.
+          Klik peta untuk memilih titik koordinat.
         </div>
       )}
     </section>
