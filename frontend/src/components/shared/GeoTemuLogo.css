@@ -1,0 +1,22 @@
+.geotemu-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  vertical-align: middle;
+}
+
+.geotemu-logo img { display: block; flex: none; object-fit: contain; }
+.geotemu-logo-symbol { width: 38px; height: 38px; }
+.geotemu-logo-wordmark { width: 112px; height: 25px; }
+
+@media (max-width: 759px) {
+  .geotemu-brand .geotemu-logo { gap: 4px; }
+  .geotemu-brand .geotemu-logo-symbol { width: 30px; height: 30px; }
+  .geotemu-brand .geotemu-logo-wordmark { width: 78px; height: 18px; }
+}
+
+@media (max-width: 360px) {
+  .geotemu-brand .geotemu-logo-wordmark { display: none; }
+  .geotemu-brand .geotemu-logo-symbol { width: 32px; height: 32px; }
+}

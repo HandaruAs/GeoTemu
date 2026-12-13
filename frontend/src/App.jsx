@@ -119,7 +119,7 @@ export default function App() {
 
   const activeWilayah = WILAYAH_LIST.find((area) => area.id === selectedArea);
   const liveData = useLiveGeoTemu(selectedArea);
-  const { bulletin, poskos, risk, zones, accessRoutes, targetLocations, roadReports } = liveData;
+  const { bulletin, poskos, zones, accessRoutes, targetLocations, roadReports } = liveData;
   const liveBulletin = bulletin?.data;
   const magma = liveBulletin ? {
     ...liveBulletin,
@@ -452,7 +452,6 @@ export default function App() {
         notice={null}
         liveBulletin={liveBulletin}
         zones={zones}
-        researchRisk={risk}
         poskos={poskos}
         poskoList={livePoskos}
         jalanRusakList={jalanRusakByArea}

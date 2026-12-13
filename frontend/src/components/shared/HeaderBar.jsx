@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import "./GeoMapWorkspace.css";
+import GeoTemuLogo from "./GeoTemuLogo";
 
 function UserIcon() {
   return (
@@ -48,8 +49,7 @@ export default function HeaderBar({
   return (
     <header className="geotemu-nav geotemu-glass" data-workspace={publicMap ? "public" : "staff"}>
       <button type="button" className="geotemu-brand" onClick={showMap} aria-label="GeoTemu, kembali ke peta">
-        <span className="geotemu-brand-icon" aria-hidden="true">▲</span>
-        <span>Geo<span className="geotemu-brand-accent">Temu</span></span>
+        <GeoTemuLogo />
       </button>
 
       <nav aria-label="Navigasi utama" className="geotemu-nav-links">
@@ -76,9 +76,10 @@ export default function HeaderBar({
         }
       }}>
         <button ref={menuButton} type="button" className="geotemu-nav-login" aria-expanded={openMenu}
+          aria-label={role === "relawan" ? "Relawan" : role === "koordinator" ? "Koordinator" : "Masuk Petugas"}
           aria-controls={menuId} onClick={() => setOpenMenu((value) => !value)}>
           <UserIcon />
-          {role === "relawan" ? "Relawan" : role === "koordinator" ? "Koordinator" : "Masuk Petugas"}
+          <span>{role === "relawan" ? "Relawan" : role === "koordinator" ? "Koordinator" : "Masuk Petugas"}</span>
         </button>
         <div id={menuId} className="geotemu-nav-menu geotemu-glass" hidden={!openMenu}>
           {session?.nama && <p className="geotemu-nav-session">{session.nama}</p>}

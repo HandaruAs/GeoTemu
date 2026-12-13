@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { WILAYAH_LIST } from "../../data/mockGeoTemu";
 import GeoMapCanvas from "../../components/shared/GeoMapCanvas";
 import HeaderBar from "../../components/shared/HeaderBar";
@@ -7,11 +7,37 @@ import MasyarakatView from "./MasyarakatView";
 
 export default function PublicMapView({
   area, setSelectedArea, setRole, loggedInRelawan, loggedInKoordinator, onLogoutRole,
-  magma, notice, liveBulletin, zones, researchRisk, poskos, poskoList, jalanRusakList,
+  magma, notice, liveBulletin, zones, poskos, poskoList, jalanRusakList,
   accessRoutes, targetLocations, accessRoutesError, roadReportsError, fase, setFase,
 }) {
   const [panelKind, setPanelKind] = useState(null);
+  const [catalog, setCatalog] = useState(null);
+  const [catalogError, setCatalogError] = useState(false);
+  const [selectedVolcano, setSelectedVolcano] = useState(null);
   const panelTrigger = useRef(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/magma/volcanoes", { signal: controller.signal })
+      .then((response) => {
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        return response.json();
+      })
+      .then(({ data }) => setCatalog(data))
+      .catch(() => { if (!controller.signal.aborted) setCatalogError(true); });
+    return () => controller.abort();
+  }, []);
+
+  const volcanoes = useMemo(() => catalog ? catalog.item.map((item) => ({
+    id: item.ga_code === "SMR" ? "semeru" : item.ga_code === "RAU" ? "raung" : item.ga_code,
+    gunung: item.ga_nama_gapi,
+    lokasi: [item.ga_kab_gapi, item.ga_prov_gapi].filter(Boolean).join(", "),
+    center: [item.ga_lat_gapi, item.ga_lon_gapi],
+    zoom: 12,
+    level: item.ga_status,
+    elevation: item.ga_elev_gapi,
+    since: item.since?.date,
+  })).filter(({ center }) => center.every(Number.isFinite)) : WILAYAH_LIST, [catalog]);
 
   const closePanel = useCallback(() => {
     setPanelKind(null);
@@ -23,7 +49,8 @@ export default function PublicMapView({
 
   const selectVolcano = useCallback((id, trigger) => {
     panelTrigger.current = trigger;
-    setSelectedArea(id);
+    setSelectedVolcano(id);
+    if (WILAYAH_LIST.some((entry) => entry.id === id)) setSelectedArea(id);
     setPanelKind("volcano");
   }, [setSelectedArea]);
 
@@ -36,13 +63,24 @@ export default function PublicMapView({
     return () => document.removeEventListener("keydown", handleEscape);
   }, [closePanel, panelKind]);
 
+  const volcano = volcanoes.find(({ id }) => id === selectedVolcano) ?? area;
+  const hasLocalData = WILAYAH_LIST.some(({ id }) => id === volcano.id);
   const panel = panelKind && {
-    kind: panelKind,
-    title: panelKind === "volcano" ? area.gunung : "Posko & akses",
-    subtitle: panelKind === "volcano" ? area.lokasi : area.gunung,
+    kind: panelKind === "volcano" && !hasLocalData ? "catalog" : panelKind,
+    title: panelKind === "volcano" ? volcano.gunung : "Posko & akses",
+    subtitle: panelKind === "volcano" ? volcano.lokasi : area.gunung,
     onClose: closePanel,
     content: panelKind === "volcano" ? (
-      <MagmaBanner magma={magma} notice={notice} fase={fase} compact />
+      <>
+        {catalog && <section className="volcano-overview" aria-label="Ringkasan gunung">
+          <div className="volcano-facts">
+            {volcano.level > 0 && <div><span>Tingkat aktivitas</span><strong>Level {volcano.level}</strong>{volcano.since && <small>Sejak {new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(volcano.since))}</small>}</div>}
+            {volcano.elevation != null && <div><span>Ketinggian puncak</span><strong>{volcano.elevation.toLocaleString("id-ID")} <em>mdpl</em></strong><small>Meter di atas permukaan laut</small></div>}
+          </div>
+          <p className="volcano-catalog-source">MAGMA Indonesia, PVMBG <span>· {catalog.stale ? "Data tersimpan · " : ""}Diambil {new Date(catalog.fetched_at).toLocaleString("id-ID", { timeZone: "Asia/Jakarta" })} WIB</span></p>
+        </section>}
+        {hasLocalData && <MagmaBanner magma={magma} notice={notice} fase={fase} compact />}
+      </>
     ) : (
       <MasyarakatView fase={fase} setFase={setFase} poskoList={poskoList}
         poskosLoaded={Boolean(poskos?.data)} poskosError={poskos?.error}
@@ -64,14 +102,16 @@ export default function PublicMapView({
           }
         }}
         loggedInRelawan={loggedInRelawan} loggedInKoordinator={loggedInKoordinator} onLogoutRole={onLogoutRole} />
-      <GeoMapCanvas wilayah={area} overviewAreas={WILAYAH_LIST} onSelectVolcano={selectVolcano} panel={panel}
+      {catalogError && <p role="status" className="absolute top-24 left-4 z-2 rounded-xl bg-white px-3 py-2 text-sm">Katalog gunung MAGMA sementara belum tersedia.</p>}
+      {!catalog && !catalogError && <p role="status" className="absolute top-24 left-4 z-2 rounded-xl bg-white px-3 py-2 text-sm">Memuat peta dan katalog gunung MAGMA…</p>}
+      {(catalog || catalogError) && <GeoMapCanvas wilayah={panelKind === "volcano" ? volcano : area} overviewAreas={volcanoes} onSelectVolcano={selectVolcano} panel={panel}
         magmaZone={liveBulletin?.kind === "zone" ? liveBulletin : null}
         impactZones={zones?.data} magmaRadius={liveBulletin?.kind === "report" && !liveBulletin.stale ? liveBulletin.radius : null}
-        magmaRecommendation={liveBulletin?.rekomendasi} researchRisk={researchRisk?.data}
+        magmaRecommendation={liveBulletin?.rekomendasi}
         poskoList={poskoList}
         jalanRusakList={fase === "sebelum" ? [] : jalanRusakList}
         accessRoutes={accessRoutes}
-        targetLocations={targetLocations} />
+        targetLocations={targetLocations} />}
     </main>
   );
 }

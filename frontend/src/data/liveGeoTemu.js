@@ -11,7 +11,6 @@ export function useLiveGeoTemu(area) {
   const [reloadKey, setReloadKey] = useState(0);
   const [bulletin, setBulletin] = useState(null);
   const [poskos, setPoskos] = useState(null);
-  const [risk, setRisk] = useState(null);
   const [zones, setZones] = useState(null);
   const [accessRoutes, setAccessRoutes] = useState(null);
   const [targetLocations, setTargetLocations] = useState(null);
@@ -49,14 +48,6 @@ export function useLiveGeoTemu(area) {
         if (!controller.signal.aborted) setPoskos({ area, error: true });
       });
 
-    getData(`/api/research/volcano-risk/${query}`, signal)
-      .then((data) => {
-        if (!controller.signal.aborted) setRisk({ area, data });
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setRisk({ area, error: true });
-      });
-
     getData(`/api/research/magma-zones/${query}`, signal)
       .then((data) => {
         if (!controller.signal.aborted) setZones({ area, data });
@@ -89,7 +80,6 @@ export function useLiveGeoTemu(area) {
   return {
     bulletin: bulletin?.area === area ? bulletin : null,
     poskos: poskos?.area === area ? poskos : null,
-    risk: risk?.area === area ? risk : null,
     zones: zones?.area === area ? zones : null,
     accessRoutes: accessRoutes?.area === area ? accessRoutes : null,
     targetLocations: targetLocations?.area === area ? targetLocations : null,
