@@ -211,3 +211,72 @@ func TestValidTaskTransition(t *testing.T) {
 		}
 	}
 }
+
+type fakeMagmaSnapshots struct {
+	snap json.RawMessage
+	at   time.Time
+	ok   bool
+}
+
+func (f fakeMagmaSnapshots) IncidentSnapshot(areaSlug, ref string) (json.RawMessage, time.Time, bool) {
+	if !f.ok || areaSlug == "" || ref == "" {
+		return nil, time.Time{}, false
+	}
+	return f.snap, f.at, true
+}
+
+func TestCreateIncidentValidationBeforeDatabase(t *testing.T) {
+	router, tokens := testRouter(t)
+	coordToken := issueTestToken(t, tokens, platform.RoleCoordinator)
+
+	// Field deprecated magma_event_snapshot dan magma_fetched_at diterima tanpa 400;
+	// 400 di sini harus berasal dari judul kosong, bukan dari field snapshot.
+	body := `{"title":"","kind":"erupsi","magma_event_ref":"ven-1","magma_event_snapshot":{"palsu":true},"magma_fetched_at":"2026-01-01T00:00:00Z"}`
+	req := httptest.NewRequest(http.MethodPost, "/api/coordinator/incidents", strings.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+coordToken)
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400: %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "Judul dan jenis incident") {
+		t.Fatalf("expected title/kind validation error, got: %s", rec.Body.String())
+	}
+}
+
+func TestResolveIncidentMagma(t *testing.T) {
+	serverTime := time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)
+	serverSnap := json.RawMessage(`{"data":{"slug":"raung"},"meta":{"source":"MAGMA Indonesia, PVMBG"}}`)
+
+	ref, snap, at := resolveIncidentMagma(fakeMagmaSnapshots{snap: serverSnap, at: serverTime, ok: true}, "raung", " ven-1 ")
+	if ref != "ven-1" {
+		t.Fatalf("ref = %q, want %q", ref, "ven-1")
+	}
+	if string(snap) != string(serverSnap) {
+		t.Fatalf("snap = %s, want %s", snap, serverSnap)
+	}
+	if at == nil || !at.Equal(serverTime) {
+		t.Fatalf("at = %v, want %v", at, serverTime)
+	}
+
+	for _, tc := range []struct {
+		name string
+		src  MagmaSnapshots
+		area string
+		ref  string
+	}{
+		{name: "nil source", src: nil, area: "raung", ref: "ven-1"},
+		{name: "empty ref", src: fakeMagmaSnapshots{snap: serverSnap, at: serverTime, ok: true}, area: "raung", ref: "   "},
+		{name: "empty area", src: fakeMagmaSnapshots{snap: serverSnap, at: serverTime, ok: true}, area: "", ref: "ven-1"},
+		{name: "not found in cache", src: fakeMagmaSnapshots{ok: false}, area: "raung", ref: "ven-1"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r, s, ts := resolveIncidentMagma(tc.src, tc.area, tc.ref)
+			if r != "" || s != nil || ts != nil {
+				t.Fatalf("expected empty/nil result, got (%q, %s, %v)", r, s, ts)
+			}
+		})
+	}
+}

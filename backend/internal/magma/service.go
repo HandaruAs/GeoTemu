@@ -2,9 +2,11 @@ package magma
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log"
 	"net/url"
+	"strings"
 	"time"
 )
 
@@ -286,4 +288,67 @@ func (s *Service) Area(slug string) (*AreaStatus, bool) {
 		st.Eruption = &ev
 	}
 	return st, true
+}
+
+// IncidentSnapshot mengembalikan snapshot JSON data MAGMA area untuk disimpan
+// pada incident bila slug ada di cache dan ref cocok dengan ID kejadian letusan
+// atau tanggal laporan/status saat ini. Ref kosong atau tidak cocok mengembalikan
+// ok=false. Data stale tetap dikembalikan dengan penanda stale=true di JSON.
+func (s *Service) IncidentSnapshot(slug, ref string) (json.RawMessage, time.Time, bool) {
+	slug = strings.TrimSpace(slug)
+	ref = strings.TrimSpace(ref)
+	if slug == "" || ref == "" {
+		return nil, time.Time{}, false
+	}
+	st, known := s.Area(slug)
+	if !known || (st.Level == nil && st.Eruption == nil) {
+		return nil, time.Time{}, false
+	}
+	matched := false
+	if st.Eruption != nil && st.Eruption.Data != nil {
+		e := st.Eruption.Data
+		if ref == e.ID || ref == e.OccurredAt || ref == e.OccurredAtUTC {
+			matched = true
+		}
+	}
+	if !matched && st.Level != nil && st.Level.Data != nil {
+		if ref == st.Level.Data.Since {
+			matched = true
+		}
+	}
+	if !matched {
+		return nil, time.Time{}, false
+	}
+	var fetchedAt time.Time
+	if st.Eruption != nil && st.Eruption.FetchedAt.After(fetchedAt) {
+		fetchedAt = st.Eruption.FetchedAt
+	}
+	if st.Level != nil && st.Level.FetchedAt.After(fetchedAt) {
+		fetchedAt = st.Level.FetchedAt
+	}
+	if fetchedAt.IsZero() {
+		return nil, time.Time{}, false
+	}
+	payload := struct {
+		Data      areaData `json:"data"`
+		Meta      Meta     `json:"meta"`
+		FetchedAt string   `json:"fetched_at"`
+	}{
+		Data: areaData{
+			Slug:           st.Area.Slug,
+			Volcano:        volcanoRefDTO{Code: st.Area.Code, Name: st.Area.Name},
+			Level:          sectionPtr(st.Level),
+			LatestEruption: sectionPtr(st.Eruption),
+		},
+		Meta: Meta{
+			Source:     SourceLabel,
+			Disclaimer: Disclaimer,
+		},
+		FetchedAt: fetchedAt.UTC().Format(time.RFC3339),
+	}
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return nil, time.Time{}, false
+	}
+	return json.RawMessage(raw), fetchedAt.UTC(), true
 }

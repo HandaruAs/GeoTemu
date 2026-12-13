@@ -25,10 +25,15 @@ const defaultMaxPhotoBytes = 2 << 20
 var errSelectedVolunteerInvalid = errors.New("selected volunteers are not verified members of coordinator posko")
 var errInvalidTaskTransition = errors.New("invalid task assignment status transition")
 
+type MagmaSnapshots interface {
+	IncidentSnapshot(areaSlug, ref string) (json.RawMessage, time.Time, bool)
+}
+
 type Handler struct {
 	db            *gorm.DB
 	uploadDir     string
 	maxPhotoBytes int64
+	magma         MagmaSnapshots
 }
 
 func NewHandler(db *gorm.DB, uploadDir string, maxPhotoBytes int64) *Handler {
@@ -39,6 +44,11 @@ func NewHandler(db *gorm.DB, uploadDir string, maxPhotoBytes int64) *Handler {
 		uploadDir = "./uploads"
 	}
 	return &Handler{db: db, uploadDir: uploadDir, maxPhotoBytes: maxPhotoBytes}
+}
+
+func (h *Handler) WithMagma(src MagmaSnapshots) *Handler {
+	h.magma = src
+	return h
 }
 
 func (h *Handler) Routes(api *gin.RouterGroup, tokens *platform.TokenManager) {
@@ -79,8 +89,8 @@ type incidentRequest struct {
 	Kind               string          `json:"kind"`
 	Notes              string          `json:"notes"`
 	MagmaEventRef      string          `json:"magma_event_ref"`
-	MagmaEventSnapshot json.RawMessage `json:"magma_event_snapshot"`
-	MagmaFetchedAt     *time.Time      `json:"magma_fetched_at"`
+	MagmaEventSnapshot json.RawMessage `json:"magma_event_snapshot"` // deprecated, diabaikan
+	MagmaFetchedAt     *time.Time      `json:"magma_fetched_at"`     // deprecated, diabaikan
 }
 
 func (h *Handler) listIncidents(c *gin.Context) {
@@ -117,24 +127,42 @@ func (h *Handler) createIncident(c *gin.Context) {
 		platform.BadRequest(c, "Judul dan jenis incident wajib diisi dengan panjang yang valid.")
 		return
 	}
-	if len(req.MagmaEventSnapshot) > 0 && !json.Valid(req.MagmaEventSnapshot) {
-		platform.BadRequest(c, "Snapshot MAGMA tidak valid.")
-		return
+	var areaSlug string
+	if h.magma != nil && strings.TrimSpace(req.MagmaEventRef) != "" {
+		if err := h.db.WithContext(c.Request.Context()).Raw(`
+			SELECT a.slug FROM poskos p JOIN areas a ON a.id = p.area_id WHERE p.id = ?
+		`, claims.PoskoID).Scan(&areaSlug).Error; err != nil {
+			log.Printf("operations lookup posko area: %v", err)
+		}
 	}
+	magmaRef, magmaSnapshot, magmaFetchedAt := resolveIncidentMagma(h.magma, areaSlug, req.MagmaEventRef)
 	var row incidentDTO
 	err := h.db.WithContext(c.Request.Context()).Raw(`
 		INSERT INTO incidents (posko_id, title, kind, notes, magma_event_ref,
 			magma_event_snapshot, magma_fetched_at, status, created_by)
 		VALUES (?, ?, ?, ?, NULLIF(?, ''), NULLIF(?::jsonb, 'null'::jsonb), ?, 'open', ?)
 		RETURNING id, title, kind, notes, status, created_at, closed_at
-	`, claims.PoskoID, req.Title, req.Kind, req.Notes, req.MagmaEventRef,
-		jsonOrNull(req.MagmaEventSnapshot), req.MagmaFetchedAt, claims.UserID).Scan(&row).Error
+	`, claims.PoskoID, req.Title, req.Kind, req.Notes, magmaRef,
+		jsonOrNull(magmaSnapshot), magmaFetchedAt, claims.UserID).Scan(&row).Error
 	if err != nil {
 		log.Printf("operations create incident: %v", err)
 		platform.Internal(c)
 		return
 	}
 	platform.OK(c, http.StatusCreated, row)
+}
+
+func resolveIncidentMagma(src MagmaSnapshots, areaSlug, clientRef string) (string, json.RawMessage, *time.Time) {
+	ref := strings.TrimSpace(clientRef)
+	if src == nil || areaSlug == "" || ref == "" {
+		return "", nil, nil
+	}
+	snap, at, ok := src.IncidentSnapshot(areaSlug, ref)
+	if !ok || len(snap) == 0 || at.IsZero() {
+		return "", nil, nil
+	}
+	t := at.UTC()
+	return ref, snap, &t
 }
 
 func (h *Handler) closeIncident(c *gin.Context) {
