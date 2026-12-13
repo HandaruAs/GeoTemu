@@ -98,3 +98,10 @@
 .geotemu-map-disclosure[open] > summary::after {
   transform: rotate(225deg);
 }
+.leaflet-overlay-pane :is(.geotemu-lava-polygon, .geotemu-lava-avalanche-axis, .geotemu-lava-avalanche-range) {
+  filter: drop-shadow(0 0 1px #451a03);
+}
+
+.leaflet-overlay-pane :is(.geotemu-lahar-polygon, .geotemu-ashfall-radius) {
+  filter: drop-shadow(0 0 1px #172554);
+}

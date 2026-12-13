@@ -2,8 +2,15 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import "./GeoMapCanvas.css";
-import { magmaRunout, magmaRunoutCenters } from "../../data/magmaRunout";
+import {
+  hotRockRadiusReferences, incandescentAvalancheEvidence, incandescentAvalancheHazard, magmaRunout, magmaRunoutCenters,
+} from "../../data/magmaRunout";
+import historicLavaPolygons from "../../data/historicLavaPolygons.json";
+import laharPolygons from "../../data/laharPolygons.json";
+import ashfallReports from "../../data/ashfallReports.json";
+import volcanicGasEvidence from "../../data/volcanicGasEvidence.json";
 import semeruApgMlV2 from "../../data/semeruApgMlV2.json";
+import raungApgTransfer from "../../data/raungApgTransfer.json";
 import volcanoIconUrl from "../../assets/volcano-marker.svg";
 import HazardSelect from "./HazardSelect";
 
@@ -22,7 +29,7 @@ const EMPTY = [];
 const ERUPTION_HAZARDS = [
   { name: "Awan panas", pattern: /awan panas/i, color: "#b91c1c" },
   { name: "Aliran lava", pattern: /aliran lava/i, color: "#c2410c" },
-  { name: "Guguran lava pijar", pattern: /guguran lava pijar/i, color: "#854d0e" },
+  { name: incandescentAvalancheHazard, pattern: /guguran lava pijar/i, color: "#854d0e" },
   { name: "Lahar", pattern: /lahar/i, color: "#1d4ed8" },
   { name: "Hujan abu", pattern: /hujan abu/i, color: "#475569" },
   { name: "Lontaran atau guguran batu pijar", pattern: /batu pijar/i, color: "#7e22ce" },
@@ -44,9 +51,12 @@ function hasCoordinates(point) {
   return Number.isFinite(point?.lat) && Number.isFinite(point?.lng);
 }
 
-function hazardRadius(hazard, reports, points, center, restriction) {
-  if (hazard === ROCK_HAZARD && restriction) {
-    return { meters: restriction.meters, center: [restriction.lat, restriction.lng], source: "Pembatasan PVMBG" };
+function hazardRadius(hazard, reports, points, center, restriction, rockReference) {
+  if (hazard === ROCK_HAZARD) {
+    if (hasCoordinates(restriction) && restriction.meters > 0) {
+      return { meters: restriction.meters, center: [restriction.lat, restriction.lng], source: "Pembatasan PVMBG · MAGMA" };
+    }
+    if (rockReference) return rockReference;
   }
   if (!center) return null;
   const km = historicalDistance(hazard, reports);
@@ -90,6 +100,14 @@ function boundsOptions(map, panelOpen, maxZoom) {
     maxZoom,
     animate: false,
   };
+}
+
+function moveToBounds(map, bounds, options) {
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    map.fitBounds(bounds, options);
+    return;
+  }
+  map.flyToBounds(bounds, { ...options, animate: true, duration: 0.75 });
 }
 
 function MapDetailPanel({ panel, children }) {
@@ -157,6 +175,8 @@ export default function GeoMapCanvas({
   const [scenarioError, setScenarioError] = useState(false);
   const [scenarioChoice, setScenarioChoice] = useState(SEMERU_ML_OPTION);
   const scenarioControlId = useId();
+  const [lavaEpisode, setLavaEpisode] = useState("");
+  const lavaControlId = useId();
   const [latitude, longitude] = wilayah?.center ?? DEFAULT_CENTER;
   const zoom = wilayah?.zoom ?? DEFAULT_ZOOM;
   const isWorkspace = Boolean(overviewAreas);
@@ -170,25 +190,51 @@ export default function GeoMapCanvas({
   const volcanoName = wilayah?.gunung;
   const points = impactZones?.points ?? EMPTY;
   const selectedHazard = ERUPTION_HAZARDS.find(({ name }) => name === hazardFilter);
+  const lavaPolygons = volcanoPanel
+    ? historicLavaPolygons.features.filter(({ properties }) => properties.volcano === wilayah?.id) : EMPTY;
+  const hasLavaPolygons = lavaPolygons.length > 0;
+  const lavaPolygon = lavaPolygons.find(({ id }) => id === lavaEpisode) ?? lavaPolygons.at(-1);
+  const showLavaPolygon = Boolean(lavaPolygon && selectedHazard?.name === "Aliran lava");
+  const avalancheEvidence = volcanoPanel ? incandescentAvalancheEvidence[wilayah?.id] : null;
+  const showAvalanche = Boolean(avalancheEvidence && selectedHazard?.name === incandescentAvalancheHazard);
+  const hasAvalancheEvidence = Boolean(avalancheEvidence);
+  const laharPolygon = volcanoPanel ? laharPolygons.features.find(({ id }) => id === wilayah?.id) : null;
+  const hasLaharPolygon = Boolean(laharPolygon);
+  const showLaharPolygon = hasLaharPolygon && selectedHazard?.name === "Lahar";
+  const ashfallReport = volcanoPanel ? ashfallReports[wilayah?.id] : null;
+  const hasAshfallReport = Boolean(ashfallReport);
+  const showAshfallReport = hasAshfallReport && selectedHazard?.name === "Hujan abu";
+  const gasEvidence = volcanoPanel ? volcanicGasEvidence[wilayah?.id] : null;
+  const hasGasEvidence = Boolean(gasEvidence);
+  const showGasEvidence = hasGasEvidence && selectedHazard?.name === "Gas beracun";
   const showScenario = volcanoPanel && wilayah?.id === "semeru" && selectedHazard?.name === "Awan panas";
+  const showRaungScenario = volcanoPanel && wilayah?.id === "raung" && selectedHazard?.name === "Awan panas";
   const showMlScenario = showScenario && scenarioChoice === SEMERU_ML_OPTION;
-  const scenario = showMlScenario ? SEMERU_ML_FEATURE
+  const scenario = showRaungScenario ? raungApgTransfer : showMlScenario ? SEMERU_ML_FEATURE
     : showScenario ? scenarios?.find(({ properties }) => String(properties.km) === scenarioChoice) : null;
   const scenarioKm = scenario?.properties.given_runout_km ?? scenario?.properties.km;
-  const scenarioLabel = showMlScenario ? "Simulasi ML v2 · Tinjauan riset" : "Skenario dari jejak historis EOS-RS";
+  const scenarioLabel = showRaungScenario ? "Simulasi ML transfer · Jarak asumsi" : showMlScenario ? "Simulasi ML v2 · Tinjauan riset" : "Skenario dari jejak historis EOS-RS";
   const mlEventDate = eventDateFormatter.format(new Date(SEMERU_ML_FEATURE.properties.event_date_wib));
   const visibleReports = selectedHazard
     ? runoutReports.filter(({ hazard }) => hazard === selectedHazard.name)
     : runoutReports;
   const rockRestriction = /radius[^.\n]+karena[^.\n]*batu\s*\(?pijar/i.test(magmaRecommendation ?? "");
+  const rockReference = volcanoPanel ? hotRockRadiusReferences[wilayah?.id] : null;
+  const showRockReference = Boolean(rockReference && selectedHazard === ROCK_HAZARD);
+  const useLiveRockRadius = rockRestriction && hasCoordinates(magmaRadius) && magmaRadius.meters > 0;
   const showOfficialRadius = !selectedHazard && !rockRestriction;
   const visibleHazards = useMemo(() => {
     const hazards = selectedHazard ? [selectedHazard] : ERUPTION_HAZARDS;
     return hazards.map((hazard) => ({
       ...hazard,
-      radius: hazardRadius(hazard, runoutReports, points, runoutCenter, rockRestriction ? magmaRadius : null),
+      radius: (hasLavaPolygons && hazard.name === "Aliran lava")
+        || (hasAvalancheEvidence && hazard.name === incandescentAvalancheHazard)
+        || (hasLaharPolygon && hazard.name === "Lahar")
+        || (hasAshfallReport && hazard.name === "Hujan abu")
+        || (hasGasEvidence && hazard.name === "Gas beracun") ? null
+        : hazardRadius(hazard, runoutReports, points, runoutCenter, useLiveRockRadius ? magmaRadius : null, rockReference),
     }));
-  }, [magmaRadius, points, rockRestriction, runoutCenter, runoutReports, selectedHazard]);
+  }, [hasAshfallReport, hasAvalancheEvidence, hasGasEvidence, hasLaharPolygon, hasLavaPolygons, magmaRadius, points, rockReference, runoutCenter, runoutReports, selectedHazard, useLiveRockRadius]);
 
   useEffect(() => {
     if (!showScenario || scenarios) return;
@@ -430,17 +476,100 @@ export default function GeoMapCanvas({
       }
     }
     if (scenario) {
-      const popupTitle = showMlScenario ? `Simulasi awan panas ML v2 · ${mlEventDate}` : "Simulasi historis awan panas";
+      const popupTitle = showRaungScenario ? "Raung · Simulasi awan panas ML transfer" : showMlScenario ? `Simulasi awan panas ML v2 · ${mlEventDate}` : "Simulasi historis awan panas";
       L.geoJSON(scenario, {
         style: {
-          className: showMlScenario ? "geotemu-apg-ml-v2" : "geotemu-apg-scenario",
+          className: showRaungScenario ? "geotemu-apg-raung" : showMlScenario ? "geotemu-apg-ml-v2" : "geotemu-apg-scenario",
           color: showMlScenario ? "#991b1b" : "#9a3412",
           fillColor: showMlScenario ? "#dc2626" : "#ef4444",
           fillOpacity: 0.42,
           weight: showMlScenario ? 3 : 2,
           dashArray: showMlScenario ? "6 4" : null,
         },
-      }).bindPopup(`${popupTitle}<br/>Jarak luncur acuan · ${kmFormatter.format(scenarioKm)} km`).addTo(layer);
+      }).bindPopup(`${popupTitle}<br/>${showRaungScenario ? "Asumsi jarak" : "Jarak luncur acuan"} · ${kmFormatter.format(scenarioKm)} km`).addTo(layer);
+    }
+    if (showLavaPolygon) {
+      const popup = document.createElement("span");
+      popup.textContent = `Poligon lava historis · ${lavaPolygon.properties.period}`;
+      L.geoJSON(lavaPolygon, {
+        style: {
+          className: "geotemu-lava-polygon",
+          color: "#fed7aa",
+          fillColor: "#f97316",
+          fillOpacity: 0.5,
+          weight: 3,
+          dashArray: "7 4",
+        },
+      }).bindPopup(popup).addTo(layer);
+    }
+    if (showAvalanche && avalancheEvidence.axis) {
+      const [start, lower, upper] = avalancheEvidence.axis;
+      L.polyline([start, lower], {
+        className: "geotemu-lava-avalanche-axis",
+        color: "#fcd34d",
+        weight: 3,
+        dashArray: "5 7",
+        interactive: false,
+      }).addTo(layer);
+      const popup = document.createElement("span");
+      popup.textContent = `Acuan arah · ${avalancheEvidence.title}`;
+      L.polyline([lower, upper], {
+        className: "geotemu-lava-avalanche-range",
+        color: "#fbbf24",
+        weight: 7,
+      }).bindPopup(popup).addTo(layer);
+    }
+    if (showLaharPolygon) {
+      const potential = laharPolygon.properties.kind === "susceptibility";
+      const popup = document.createElement("span");
+      popup.textContent = laharPolygon.properties.title;
+      L.geoJSON(laharPolygon, {
+        style: {
+          className: "geotemu-lahar-polygon",
+          color: "#bfdbfe",
+          fillColor: "#2563eb",
+          fillOpacity: potential ? 0.32 : 0.5,
+          weight: potential ? 1.4 : 2.5,
+          dashArray: potential ? "4 3" : null,
+        },
+      }).bindPopup(popup).addTo(layer);
+    }
+    if (showAshfallReport) {
+      const popup = document.createElement("span");
+      popup.textContent = `Hujan abu · Radius acuan ${kmFormatter.format(ashfallReport.radiusMeters / 1000)} km`;
+      L.circle(ashfallReport.center, {
+        className: "geotemu-ashfall-radius",
+        radius: ashfallReport.radiusMeters,
+        color: "#e2e8f0",
+        fillColor: "#64748b",
+        fillOpacity: 0.2,
+        weight: 2.5,
+        dashArray: "5 4",
+      }).bindPopup(popup).addTo(layer);
+    }
+    if (showGasEvidence) {
+      L.geoJSON(gasEvidence.features, {
+        style: (feature) => feature.geometry.type === "Point" ? {
+          className: "geotemu-volcanic-gas-point",
+          color: "#f0fdfa",
+          fillColor: "#0f766e",
+          fillOpacity: 1,
+          weight: 2,
+        } : {
+          className: "geotemu-volcanic-gas-area",
+          color: "#99f6e4",
+          fillColor: "#0d9488",
+          fillOpacity: 0.34,
+          weight: 2.5,
+          dashArray: "6 4",
+        },
+        pointToLayer: (_, location) => L.circleMarker(location, { radius: 8 }),
+        onEachFeature: ({ properties }, featureLayer) => {
+          const popup = document.createElement("span");
+          popup.textContent = properties.title;
+          featureLayer.bindPopup(popup);
+        },
+      }).addTo(layer);
     }
     for (const group of ringGroups) {
       group.forEach(({ radius, color, name }, index) => {
@@ -462,13 +591,15 @@ export default function GeoMapCanvas({
     if (bounds.isValid()) {
       if (scenario && runoutCenter) bounds.extend(runoutCenter);
       radiusBoundsRef.current = bounds;
-      map.fitBounds(bounds, boundsOptions(map, true, zoom));
+      if (selectedHazard) {
+        moveToBounds(map, bounds, boundsOptions(map, true, showLavaPolygon || showAvalanche ? 15 : showLaharPolygon || showAshfallReport || showGasEvidence ? 13 : zoom));
+      }
     }
     return () => {
       layer.remove();
       radiusBoundsRef.current = null;
     };
-  }, [magmaRadius, mlEventDate, runoutCenter, scenario, scenarioKm, selectedHazard, showMlScenario, showOfficialRadius, visibleHazards, volcanoPanel, zoom]);
+  }, [ashfallReport, avalancheEvidence, gasEvidence, laharPolygon, lavaPolygon, magmaRadius, mlEventDate, runoutCenter, scenario, scenarioKm, selectedHazard, showAshfallReport, showAvalanche, showGasEvidence, showLaharPolygon, showLavaPolygon, showMlScenario, showRaungScenario, showOfficialRadius, visibleHazards, volcanoPanel, zoom]);
 
   useEffect(() => {
     const group = layersGroupRef.current;
@@ -677,6 +808,13 @@ export default function GeoMapCanvas({
                       ...ERUPTION_HAZARDS.map(({ name }) => ({ value: name, label: name })),
                     ]}
                   />
+                  {showRaungScenario && (
+                    <div className="geotemu-map-scenario">
+                      <strong>Raung · Simulasi ML transfer</strong>
+                      <p>Jarak skenario {kmFormatter.format(scenarioKm)} km adalah asumsi. Tumpang tindih pada uji Semeru {kmFormatter.format(scenario.properties.mean_iou_semeru * 100)}%. Model belum divalidasi di Raung. Ikuti arahan PVMBG untuk keputusan lapangan.</p>
+                      <p><a href={scenario.properties.terrain_source}>Sumber medan · DEMNAS BIG</a></p>
+                    </div>
+                  )}
                   {showScenario && (
                     <div className="geotemu-map-scenario">
                       <label htmlFor={scenarioControlId}>Skenario awan panas</label>
@@ -702,14 +840,95 @@ export default function GeoMapCanvas({
                       {!scenarios && <p role="status">{scenarioError ? "Jejak historis sementara tidak tersedia." : "Memuat jejak historis…"}</p>}
                     </div>
                   )}
+                  {showLavaPolygon && (
+                    <div className="geotemu-map-scenario">
+                      <strong>Poligon aliran lava historis</strong>
+                      {lavaPolygons.length > 1 && (
+                        <>
+                          <label htmlFor={lavaControlId}>Periode aliran lava</label>
+                          <select id={lavaControlId} value={lavaPolygon.id}
+                            onChange={(event) => setLavaEpisode(event.target.value)}>
+                            {lavaPolygons.map(({ id, properties }) => (
+                              <option value={id} key={id}>{properties.period}</option>
+                            ))}
+                          </select>
+                        </>
+                      )}
+                      <p>
+                        {lavaPolygon.properties.description}
+                      </p>
+                      <p>Posisi batas merupakan perkiraan digitasi. <a href={lavaPolygon.properties.source}>{lavaPolygon.properties.sourceLabel}</a></p>
+                      {lavaPolygon.properties.crossCheck && (
+                        <p>{lavaPolygon.properties.crossCheck}{" "}
+                          <a href={lavaPolygon.properties.crossCheckSource}>{lavaPolygon.properties.crossCheckLabel}</a>
+                        </p>
+                      )}
+                    </div>
+                  )}
+                  {showAvalanche && (
+                    <div className="geotemu-map-scenario">
+                      <strong>{avalancheEvidence.title}</strong>
+                      <p>{avalancheEvidence.description}</p>
+                      <p><a href={avalancheEvidence.source}>{avalancheEvidence.sourceLabel}</a></p>
+                    </div>
+                  )}
+                  {showLaharPolygon && (
+                    <div className="geotemu-map-scenario">
+                      <strong>{laharPolygon.properties.title}</strong>
+                      <p>{laharPolygon.properties.description}</p>
+                      <p><a href={laharPolygon.properties.source}>{laharPolygon.properties.sourceLabel}</a></p>
+                      {laharPolygon.properties.check && (
+                        <p><a href={laharPolygon.properties.check}>{laharPolygon.properties.checkLabel}</a></p>
+                      )}
+                    </div>
+                  )}
+                  {showAshfallReport && (
+                    <div className="geotemu-map-scenario">
+                      <strong>{ashfallReport.title}</strong>
+                      <p>{ashfallReport.description}</p>
+                      <p>Radius acuan {kmFormatter.format(ashfallReport.radiusMeters / 1000)} km dari puncak ke titik representatif di {ashfallReport.farthestPlace}, Kecamatan {ashfallReport.farthestDistrict}. Sebaran abu di dalam lingkaran belum diketahui.</p>
+                      <p><a href={ashfallReport.source}>{ashfallReport.sourceLabel}</a></p>
+                      <p><a href={ashfallReport.check}>{ashfallReport.checkLabel}</a></p>
+                      <p><a href="https://gis.bnpb.go.id/server/rest/services/inarisk/batas_administrasi/MapServer/4">Batas desa dan kelurahan · InaRISK BNPB</a></p>
+                    </div>
+                  )}
+                  {showRockReference && (
+                    <div className="geotemu-map-scenario">
+                      <strong>{useLiveRockRadius ? "Radius pembatasan PVMBG" : rockReference.source}</strong>
+                      <p>{useLiveRockRadius
+                        ? "Lingkaran mengikuti radius pembatasan terkait lontaran batu pijar pada laporan MAGMA yang tersedia."
+                        : rockReference.description}</p>
+                      <p>Radius menunjukkan acuan bahaya. Titik jatuh batu belum dipetakan.</p>
+                      <p><a href={useLiveRockRadius ? "https://magma.esdm.go.id/" : rockReference.url}>
+                        {useLiveRockRadius ? "MAGMA Indonesia · PVMBG" : rockReference.label}
+                      </a></p>
+                    </div>
+                  )}
+                  {showGasEvidence && (
+                    <div className="geotemu-map-scenario">
+                      <strong>{gasEvidence.title}</strong>
+                      <p>{gasEvidence.description}</p>
+                      {gasEvidence.sources.map(({ url, label }) => (
+                        <p key={url}><a href={url}>{label}</a></p>
+                      ))}
+                    </div>
+                  )}
                   <ul className="geotemu-hazard-legend" aria-label="Legenda jenis bahaya">
                     {visibleHazards.map(({ name, color, radius }) => {
                       const simulated = scenario && name === "Awan panas";
-                      const distance = simulated ? scenarioKm : radius?.meters / 1000;
+                      const distance = simulated ? scenarioKm
+                        : name === "Hujan abu" && ashfallReport ? ashfallReport.radiusMeters / 1000
+                          : radius?.meters / 1000;
+                      const evidence = name === "Aliran lava" && lavaPolygon
+                        ? "Poligon historis · perkiraan digitasi"
+                        : name === incandescentAvalancheHazard ? avalancheEvidence?.legend
+                          : name === "Lahar" ? laharPolygon?.properties.legend
+                            : name === "Hujan abu" ? ashfallReport?.legend
+                              : name === "Gas beracun" ? gasEvidence?.legend : null;
                       return (
                         <li key={name}>
                           <span className="geotemu-hazard-line" aria-hidden="true" style={{ borderColor: color }} />
-                          <span><strong>{name}</strong><small>{simulated ? scenarioLabel : radius?.source ?? "Data lokasi belum tersedia"}</small></span>
+                          <span><strong>{name}</strong><small>{simulated ? scenarioLabel : evidence ?? radius?.source ?? "Data lokasi belum tersedia"}</small></span>
                           {Number.isFinite(distance) && <b>{kmFormatter.format(distance)} km</b>}
                         </li>
                       );

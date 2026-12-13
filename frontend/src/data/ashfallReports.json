@@ -1,0 +1,36 @@
+{
+  "raung": {
+    "county": "Bondowoso",
+    "title": "Hujan abu Raung · 24 Desember 2024",
+    "legend": "Radius acuan laporan",
+    "description": "Laporan BPBD mencatat abu turun di lima desa di Kecamatan Sumber Wringin.",
+    "source": "https://jawatengah.ngopibareng.id/read/masyarakat-kecamatan-sumberwringin-bondowoso-terdampak-abu-vulkanik-gunung-raung",
+    "sourceLabel": "Laporan BPBD Bondowoso · 24 Desember 2024",
+    "check": "https://bondowosokab.go.id/berita/peninjauan-wilayah-terdampak-erupsi-raung",
+    "checkLabel": "Peninjauan Pemkab Bondowoso",
+    "center": [
+      -8.119,
+      114.056
+    ],
+    "radiusMeters": 20600,
+    "farthestPlace": "Sumber Gading",
+    "farthestDistrict": "Sumber Wringin"
+  },
+  "semeru": {
+    "county": "Malang",
+    "title": "Hujan abu Semeru · 4 Desember 2021",
+    "legend": "Radius acuan laporan",
+    "description": "BNPB mencatat dampak abu pada desa dan kelurahan di delapan kecamatan Kabupaten Malang.",
+    "source": "https://www.bnpb.go.id/index.php/berita/-update-sebanyak-13-warga-meninggal-dunia-akibat-erupsi-gunung-semeru-",
+    "sourceLabel": "Daftar lokasi dari BNPB",
+    "check": "https://inarisk.bnpb.go.id/semeru/download/UNOSAT_Preliminary_Assessment_Report.pdf#page=6",
+    "checkLabel": "Citra UNOSAT · abu di lereng tenggara",
+    "center": [
+      -8.108,
+      112.92
+    ],
+    "radiusMeters": 44600,
+    "farthestPlace": "Bantur",
+    "farthestDistrict": "Bantur"
+  }
+}
