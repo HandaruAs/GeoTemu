@@ -1,21 +1,40 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { WILAYAH_LIST } from "../../data/mockGeoTemu";
 import GeoMapCanvas from "../../components/shared/GeoMapCanvas";
 import HeaderBar from "../../components/shared/HeaderBar";
 import MagmaBanner from "../../components/shared/MagmaBanner";
 import MasyarakatView from "./MasyarakatView";
 
+const MVP_NOTICE_MINIMIZED_KEY = "geotemu-mvp-scope-notice-dismissed";
+
 export default function PublicMapView({
   area, setSelectedArea, setRole, loggedInRelawan, loggedInKoordinator, onLogoutRole, onLoginSuccess,
   magma, notice, liveBulletin, zones, poskos, poskoList, jalanRusakList,
   accessRoutes, targetLocations, safeZones = [], accessRoutesError, accessRoutesLoaded, roadReportsError, fase, setFase,
 }) {
+  const [mvpNoticeOpen, setMvpNoticeOpen] = useState(() =>
+    sessionStorage.getItem(MVP_NOTICE_MINIMIZED_KEY) !== "true");
   const [panelKind, setPanelKind] = useState(null);
   const [catalog, setCatalog] = useState(null);
   const [catalogError, setCatalogError] = useState(false);
   const [catalogRetry, setCatalogRetry] = useState(0);
   const [selectedVolcano, setSelectedVolcano] = useState(null);
   const panelTrigger = useRef(null);
+  const mvpNoticeCloseButton = useRef(null);
+  const mvpNoticeToggleButton = useRef(null);
+  const mvpNoticeTitleId = "mvp-scope-notice-title";
+
+  const minimizeMvpNotice = useCallback(() => {
+    sessionStorage.setItem(MVP_NOTICE_MINIMIZED_KEY, "true");
+    setMvpNoticeOpen(false);
+    requestAnimationFrame(() => mvpNoticeToggleButton.current?.focus());
+  }, []);
+
+  const openMvpNotice = useCallback(() => {
+    sessionStorage.removeItem(MVP_NOTICE_MINIMIZED_KEY);
+    setMvpNoticeOpen(true);
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -84,6 +103,16 @@ export default function PublicMapView({
     return () => document.removeEventListener("keydown", handleEscape);
   }, [closePanel, panelKind]);
 
+  useEffect(() => {
+    if (!mvpNoticeOpen) return undefined;
+    function closeOnEscape(event) {
+      if (event.key === "Escape") minimizeMvpNotice();
+    }
+    document.addEventListener("keydown", closeOnEscape);
+    mvpNoticeCloseButton.current?.focus();
+    return () => document.removeEventListener("keydown", closeOnEscape);
+  }, [minimizeMvpNotice, mvpNoticeOpen]);
+
   const volcano = volcanoes.find(({ id }) => id === selectedVolcano) ?? area;
   const hasLocalData = WILAYAH_LIST.some(({ id }) => id === volcano.id);
   const panel = panelKind && {
@@ -133,6 +162,62 @@ export default function PublicMapView({
           }
         }}
         loggedInRelawan={loggedInRelawan} loggedInKoordinator={loggedInKoordinator} onLogoutRole={onLogoutRole} onLoginSuccess={onLoginSuccess} />
+      {createPortal(
+        mvpNoticeOpen ? (
+          <div className="fixed inset-0 z-[2000] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
+            <section
+              className="w-full max-w-lg rounded-3xl border border-white/60 bg-white p-6 shadow-2xl sm:p-8"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby={mvpNoticeTitleId}
+              aria-describedby={`${mvpNoticeTitleId}-description`}
+            >
+              <div className="flex items-start justify-between gap-5">
+                <div>
+                  <p className="inline-flex rounded-full bg-amber-100 px-3 py-1 text-xs font-bold uppercase tracking-[0.12em] text-amber-900">
+                    Pemberitahuan MVP
+                  </p>
+                  <h2 id={mvpNoticeTitleId} className="mt-3 text-2xl font-black tracking-tight text-slate-950">
+                    Cakupan simulasi saat ini
+                  </h2>
+                </div>
+                <button
+                  ref={mvpNoticeCloseButton}
+                  type="button"
+                  className="min-h-11 min-w-11 rounded-full text-2xl leading-none text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#872738]"
+                  aria-label="Tutup pengumuman"
+                  onClick={minimizeMvpNotice}
+                >
+                  ×
+                </button>
+              </div>
+              <p id={`${mvpNoticeTitleId}-description`} className="mt-4 leading-relaxed text-slate-700">
+                Untuk MVP ini, simulasi GeoTemu masih terbatas pada Gunung Semeru dan Gunung Raung.
+                Fitur dan data operasional untuk gunung lain belum termasuk dalam cakupan simulasi.
+              </p>
+              <button
+                type="button"
+                className="mt-6 min-h-11 w-full rounded-xl bg-[#872738] px-5 py-3 text-sm font-bold text-white transition hover:bg-[#6f1f2e] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#872738]"
+                onClick={minimizeMvpNotice}
+              >
+                Mengerti, lanjutkan
+              </button>
+            </section>
+          </div>
+        ) : (
+            <button
+              ref={mvpNoticeToggleButton}
+              type="button"
+              className="geotemu-mvp-notice-toggle"
+              aria-label="Buka pengumuman cakupan simulasi"
+              title="Pengumuman cakupan simulasi"
+              onClick={openMvpNotice}
+            >
+              <span className="geotemu-mvp-notice-icon" aria-hidden="true">!</span>
+            </button>
+        ),
+        document.body,
+      )}
       {catalogError && <div className="absolute top-24 left-4 z-2 max-w-[calc(100%-2rem)] rounded-xl bg-white px-3 py-2 text-sm shadow-sm">
         <p role="status">{catalog
           ? "Pembaruan katalog MAGMA tertunda. Menampilkan data terakhir; mencoba lagi otomatis."
