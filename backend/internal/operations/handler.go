@@ -460,18 +460,21 @@ func (h *Handler) updateVolunteerTask(c *gin.Context) {
 }
 
 type roadReportDTO struct {
-	ID              int64     `json:"id"`
-	LocationName    string    `json:"location_name"`
-	Lat             float64   `json:"lat"`
-	Lng             float64   `json:"lng"`
-	Severity        string    `json:"severity"`
-	Description     string    `json:"description"`
-	Status          string    `json:"status"`
-	RepairStatus    string    `json:"repair_status"`
-	ReporterName    string    `json:"reporter_name,omitempty"`
-	PhotoAvailable  bool      `json:"photo_available"`
-	CreatedAt       time.Time `json:"created_at"`
-	StatusUpdatedAt time.Time `json:"status_updated_at"`
+	ID                int64     `json:"id"`
+	LocationName      string    `json:"location_name"`
+	Lat               float64   `json:"lat"`
+	Lng               float64   `json:"lng"`
+	Severity          string    `json:"severity"`
+	Description       string    `json:"description"`
+	Status            string    `json:"status"`
+	RepairStatus      string    `json:"repair_status"`
+	ReporterName      string    `json:"reporter_name,omitempty"`
+	ReporterLat       *float64  `json:"reporter_lat,omitempty"`
+	ReporterLng       *float64  `json:"reporter_lng,omitempty"`
+	ReporterAccuracyM *float64  `json:"reporter_accuracy_m,omitempty"`
+	PhotoAvailable    bool      `json:"photo_available"`
+	CreatedAt         time.Time `json:"created_at"`
+	StatusUpdatedAt   time.Time `json:"status_updated_at"`
 }
 
 func (h *Handler) listPublicRoadReports(c *gin.Context) {
@@ -512,6 +515,7 @@ func (h *Handler) listCoordinatorRoadReports(c *gin.Context) {
 	query := `
 		SELECT r.id, r.location_name, r.lat, r.lng, r.severity, r.description,
 			r.status, r.repair_status, u.name AS reporter_name,
+			r.reporter_lat, r.reporter_lng, r.reporter_accuracy_m,
 			r.photo_path IS NOT NULL AS photo_available, r.created_at, r.status_updated_at
 		FROM road_reports r JOIN users u ON u.id = r.reporter_id
 		WHERE r.posko_id = ? AND (? = 'all' OR r.status = ?)
@@ -547,6 +551,15 @@ func (h *Handler) createRoadReport(c *gin.Context) {
 	if location == "" || len(location) > 200 || len(description) > 4000 ||
 		errLat != nil || errLng != nil || !validLatLng(lat, lng) {
 		platform.BadRequest(c, "Lokasi, koordinat, atau deskripsi laporan tidak valid.")
+		return
+	}
+	reporterLat, reporterLng, reporterAccuracyM, err := parseReporterLocation(
+		c.PostForm("reporter_lat"),
+		c.PostForm("reporter_lng"),
+		c.PostForm("reporter_accuracy_m"),
+	)
+	if err != nil {
+		platform.BadRequest(c, "Koordinat GPS relawan tidak valid.")
 		return
 	}
 	switch severity {
@@ -651,11 +664,14 @@ func (h *Handler) createRoadReport(c *gin.Context) {
 	var row roadReportDTO
 	queryErr := h.db.WithContext(c.Request.Context()).Raw(`
 		INSERT INTO road_reports (posko_id, incident_id, access_route_id, reporter_id,
-			location_name, lat, lng, severity, description, photo_path)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''))
-		RETURNING id, location_name, lat, lng, severity, description, status,
+			location_name, lat, lng, reporter_lat, reporter_lng, reporter_accuracy_m,
+			severity, description, photo_path)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''))
+		RETURNING id, location_name, lat, lng, reporter_lat, reporter_lng,
+			reporter_accuracy_m, severity, description, status,
 			repair_status, (photo_path IS NOT NULL) AS photo_available, created_at, status_updated_at
-	`, claims.PoskoID, incidentID, routeID, claims.UserID, location, lat, lng, severity, description, photoPath).Scan(&row).Error
+	`, claims.PoskoID, incidentID, routeID, claims.UserID, location, lat, lng,
+		reporterLat, reporterLng, reporterAccuracyM, severity, description, photoPath).Scan(&row).Error
 	if queryErr != nil {
 		if photoPath != "" {
 			if removeErr := os.Remove(filepath.Join(h.uploadDir, photoPath)); removeErr != nil {
@@ -798,6 +814,36 @@ func optionalPositiveInt(raw string) (*int64, error) {
 func validLatLng(lat, lng float64) bool {
 	return !math.IsNaN(lat) && !math.IsInf(lat, 0) && !math.IsNaN(lng) && !math.IsInf(lng, 0) &&
 		lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180
+}
+
+func parseReporterLocation(latRaw, lngRaw, accuracyRaw string) (*float64, *float64, *float64, error) {
+	latRaw = strings.TrimSpace(latRaw)
+	lngRaw = strings.TrimSpace(lngRaw)
+	accuracyRaw = strings.TrimSpace(accuracyRaw)
+	if (latRaw == "") != (lngRaw == "") || (latRaw == "" && accuracyRaw != "") {
+		return nil, nil, nil, errors.New("incomplete reporter location")
+	}
+	if latRaw == "" {
+		return nil, nil, nil, nil
+	}
+
+	lat, err := strconv.ParseFloat(latRaw, 64)
+	if err != nil {
+		return nil, nil, nil, errors.New("invalid reporter latitude")
+	}
+	lng, err := strconv.ParseFloat(lngRaw, 64)
+	if err != nil || !validLatLng(lat, lng) {
+		return nil, nil, nil, errors.New("invalid reporter coordinates")
+	}
+
+	if accuracyRaw == "" {
+		return &lat, &lng, nil, nil
+	}
+	accuracy, err := strconv.ParseFloat(accuracyRaw, 64)
+	if err != nil || math.IsNaN(accuracy) || math.IsInf(accuracy, 0) || accuracy < 0 {
+		return nil, nil, nil, errors.New("invalid reporter location accuracy")
+	}
+	return &lat, &lng, &accuracy, nil
 }
 
 func validLine(raw json.RawMessage) bool {

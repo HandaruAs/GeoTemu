@@ -29,12 +29,29 @@ func (p point) valid() bool {
 }
 
 type route struct {
-	Shelter string       `json:"shelter"`
-	Name    string       `json:"name"`
-	Line    [][2]float64 `json:"line"` // Leaflet order: latitude, longitude.
-	KM      float64      `json:"distance_km"`
-	Nearby  int          `json:"nearby_closures"`
-	Score   float64      `json:"-"`
+	Shelter  string       `json:"shelter"`
+	Name     string       `json:"name"`
+	Line     [][2]float64 `json:"line"` // Leaflet order: latitude, longitude.
+	KM       float64      `json:"distance_km"`
+	Nearby   int          `json:"nearby_closures"`
+	Exposure *exposure    `json:"exposure,omitempty"`
+	Score    float64      `json:"-"`
+}
+
+type hazardLayer struct {
+	Hazard      string          `json:"hazard"`
+	HazardKey   string          `json:"hazard_key"`
+	InsideM     int             `json:"inside_m"`
+	InsideShare float64         `json:"inside_share"`
+	Properties  json.RawMessage `json:"properties"`
+}
+
+type exposure struct {
+	Area           string        `json:"area"`
+	LengthM        int           `json:"length_m"`
+	NearestCraterM *int          `json:"nearest_crater_m"`
+	Layers         []hazardLayer `json:"layers"`
+	Missing        []string      `json:"missing"`
 }
 
 type request struct {
@@ -63,6 +80,7 @@ func Register(api *gin.RouterGroup, db *gorm.DB, development bool) {
 	api.POST("/routing/recommendations", h.recommend)
 	api.GET("/research/volcano-risk/:area", h.volcanoRisk)
 	api.GET("/research/magma-zones/:area", h.magmaZones)
+	api.GET("/research/hazard/:area", h.hazard)
 }
 
 func (h handler) volcanoRisk(c *gin.Context) {
@@ -71,6 +89,10 @@ func (h handler) volcanoRisk(c *gin.Context) {
 
 func (h handler) magmaZones(c *gin.Context) {
 	h.researchData(c, "/magma-zones/", "zones_unavailable", "Data titik zonasi MAGMA belum tersedia.")
+}
+
+func (h handler) hazard(c *gin.Context) {
+	h.researchData(c, "/hazard/", "hazard_unavailable", "Lapisan bahaya belum tersedia.")
 }
 
 func (h handler) researchData(c *gin.Context, path, code, message string) {
@@ -141,22 +163,20 @@ func (h handler) recommend(c *gin.Context) {
 			candidates = append(candidates, candidate)
 		}
 	}
+	source := ""
 	if len(candidates) > 0 {
-		if err := h.score(ctx, req.Demo, candidates); err != nil {
+		var err error
+		if source, err = h.score(ctx, req.Demo, candidates); err != nil {
 			platform.Fail(c, http.StatusServiceUnavailable, "model_unavailable", "Model Python belum tersedia untuk mode ini.")
 			return
 		}
-		slices.SortStableFunc(candidates, func(a, b route) int {
-			if a.Score == b.Score {
-				return 0
-			}
-			if a.Score > b.Score {
-				return -1
-			}
-			return 1
-		})
+		h.exposure(ctx, req.Area, candidates)
+		slices.SortStableFunc(candidates, byExposure)
 	}
-	platform.OK(c, http.StatusOK, gin.H{"demo": req.Demo, "routes": candidates})
+	platform.OK(c, http.StatusOK, gin.H{
+		"demo": req.Demo, "routes": candidates,
+		"score_source": source, "exposure_calibrated": false,
+	})
 }
 
 func (h handler) load(ctx context.Context, area string, closed []point) ([]route, []point, error) {
@@ -209,7 +229,7 @@ func parseLine(raw string) [][2]float64 {
 	return line
 }
 
-func (h handler) score(ctx context.Context, demo bool, routes []route) error {
+func (h handler) score(ctx context.Context, demo bool, routes []route) (string, error) {
 	type features struct {
 		KM     float64 `json:"distance_km"`
 		Nearby int     `json:"nearby_closures"`
@@ -220,31 +240,110 @@ func (h handler) score(ctx context.Context, demo bool, routes []route) error {
 	}
 	body, err := json.Marshal(map[string]any{"demo": demo, "routes": input})
 	if err != nil {
-		return err
+		return "", err
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, h.url+"/score", bytes.NewReader(body))
 	if err != nil {
-		return err
+		return "", err
 	}
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := h.client.Do(req)
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer resp.Body.Close()
-	var result struct{ Scores []float64 }
+	var result struct {
+		Scores []float64
+		Source string
+	}
 	if resp.StatusCode != http.StatusOK ||
 		json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&result) != nil ||
 		len(result.Scores) != len(routes) {
-		return errors.New("invalid prediction response")
+		return "", errors.New("invalid prediction response")
 	}
 	for i, score := range result.Scores {
 		if math.IsNaN(score) || score < 0 || score > 1 {
-			return errors.New("invalid score")
+			return "", errors.New("invalid score")
 		}
 		routes[i].Score = score
 	}
-	return nil
+	return result.Source, nil
+}
+
+// Kegagalan paparan tidak membatalkan rekomendasi: rute tetap dikembalikan tanpa
+// paparan dan urutan memakai jarak, sehingga UI dapat menandai "belum diketahui".
+func (h handler) exposure(ctx context.Context, area string, routes []route) {
+	type line struct {
+		Line [][2]float64 `json:"line"`
+	}
+	input := make([]line, len(routes))
+	for i, candidate := range routes {
+		input[i] = line{candidate.Line}
+	}
+	body, err := json.Marshal(map[string]any{"area": area, "routes": input})
+	if err != nil {
+		return
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, h.url+"/route-exposure", bytes.NewReader(body))
+	if err != nil {
+		return
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := h.client.Do(req)
+	if err != nil {
+		return
+	}
+	defer resp.Body.Close()
+	var result struct {
+		Exposures []exposure `json:"exposures"`
+	}
+	if resp.StatusCode != http.StatusOK ||
+		json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&result) != nil ||
+		len(result.Exposures) != len(routes) {
+		return
+	}
+	for i := range routes {
+		routes[i].Exposure = &result.Exposures[i]
+	}
+}
+
+// Porsi lahar dikelompokkan per 5 poin persen karena lebar koridor 150 m adalah asumsi.
+const exposureStep = 0.05
+
+func laharBucket(candidate route) (int, bool) {
+	if candidate.Exposure == nil {
+		return 0, false
+	}
+	for _, layer := range candidate.Exposure.Layers {
+		if layer.HazardKey == "lahar" {
+			return int(layer.InsideShare / exposureStep), true
+		}
+	}
+	return 0, false
+}
+
+func byExposure(a, b route) int {
+	aBucket, aKnown := laharBucket(a)
+	bBucket, bKnown := laharBucket(b)
+	if aKnown && bKnown && aBucket != bBucket {
+		if aBucket < bBucket {
+			return -1
+		}
+		return 1
+	}
+	if a.KM != b.KM {
+		if a.KM < b.KM {
+			return -1
+		}
+		return 1
+	}
+	if a.Score == b.Score {
+		return 0
+	}
+	if a.Score > b.Score {
+		return -1
+	}
+	return 1
 }
 
 func demoRoutes() []route {

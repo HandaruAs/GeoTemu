@@ -138,6 +138,49 @@ func TestRoadReportRejectsNonImageUploadBeforeDatabase(t *testing.T) {
 	}
 }
 
+func TestParseReporterLocation(t *testing.T) {
+	tests := []struct {
+		name         string
+		lat          string
+		lng          string
+		accuracy     string
+		wantErr      bool
+		wantGPS      bool
+		wantAccuracy bool
+	}{
+		{name: "manual report without reporter GPS"},
+		{name: "valid GPS", lat: "-8.1", lng: "113.9", accuracy: "12.5", wantGPS: true, wantAccuracy: true},
+		{name: "missing longitude", lat: "-8.1", wantErr: true},
+		{name: "out of range", lat: "-91", lng: "113.9", wantErr: true},
+		{name: "accuracy without GPS", accuracy: "12", wantErr: true},
+		{name: "invalid accuracy", lat: "-8.1", lng: "113.9", accuracy: "NaN", wantErr: true},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			lat, lng, accuracy, err := parseReporterLocation(test.lat, test.lng, test.accuracy)
+			if (err != nil) != test.wantErr {
+				t.Fatalf("parseReporterLocation() error = %v, wantErr %t", err, test.wantErr)
+			}
+			if test.wantErr {
+				return
+			}
+			if (lat != nil && lng != nil) != test.wantGPS {
+				t.Fatalf("GPS coordinates present = %t, want %t", lat != nil && lng != nil, test.wantGPS)
+			}
+			if (accuracy != nil) != test.wantAccuracy {
+				t.Fatalf("accuracy present = %t, want %t", accuracy != nil, test.wantAccuracy)
+			}
+			if test.wantGPS && (*lat != -8.1 || *lng != 113.9) {
+				t.Fatalf("coordinates = %v, %v; want -8.1, 113.9", *lat, *lng)
+			}
+			if test.wantAccuracy && *accuracy != 12.5 {
+				t.Fatalf("accuracy = %v, want 12.5", *accuracy)
+			}
+		})
+	}
+}
+
 func TestValidLineAndArea(t *testing.T) {
 	if !validLine(json.RawMessage(`{"type":"LineString","coordinates":[[113.9,-8.1],[113.95,-8.12]]}`)) {
 		t.Fatal("expected valid GeoJSON LineString")

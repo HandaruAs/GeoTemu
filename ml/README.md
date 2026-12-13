@@ -85,3 +85,25 @@ Tambahkan `--historical-prior` untuk merata-ratakan skor model medan dan gabunga
 $audit = "D:/MAGMA HACK/Terrain Semeru/Pencocokan APG/Sentinel Juli 2026"
 python audit_semeru_optical.py 2026-07-18T06:21 $audit 2026-07-08 2026-07-13 2026-07-18 2026-07-20 --runout-km 3.5
 ```
+
+## Paparan bahaya untuk rute
+
+`build_lahar_corridor.py` membangun koridor lahar dari jaringan drainase, lalu `hazard_layers.py` menghitung paparan rute terhadap koridor itu dan terhadap skenario awan panas. Artefaknya disimpan di luar repositori dan dibaca lewat `GEOTEMU_HAZARD_DIR`.
+
+```powershell
+$geoData = Join-Path $env:LOCALAPPDATA "GeoTemu-local"
+$terrain = Join-Path $geoData "terrain-semeru"
+python build_lahar_corridor.py (Join-Path $terrain "jalur-lembah-semeru.geojson") (Join-Path $terrain "koridor-lahar-semeru.geojson") --metadata (Join-Path $terrain "metadata-medan.json")
+
+$hazard = Join-Path $geoData "hazard"
+New-Item -ItemType Directory -Force -Path $hazard | Out-Null
+Copy-Item (Join-Path $terrain "koridor-lahar-semeru.geojson") $hazard
+Copy-Item "../frontend/src/data/semeruApgMlV2.json" (Join-Path $hazard "semeru-apg-ml-v2.geojson")
+$env:GEOTEMU_HAZARD_DIR = $hazard
+```
+
+`GET /hazard/{area}` mengembalikan metadata lapisan beserta sumber dan keterbatasannya. `POST /route-exposure` menerima `{"area": "semeru", "routes": [{"line": [[lintang, bujur], ...]}]}` dan mengembalikan panjang rute di dalam setiap lapisan. Tanpa `GEOTEMU_HAZARD_DIR`, `/hazard` mengembalikan 503 dan `/route-exposure` mengembalikan lapisan kosong dengan nama lapisan yang gagal dimuat di `missing`, sehingga endpoint lain tetap berjalan. Kawasan tanpa lapisan terkonfigurasi (Raung) mengembalikan 503 pada kedua endpoint, supaya paparan kosong tidak terbaca sebagai tidak ada bahaya.
+
+`/score` mengembalikan `source: "aturan"` selama `GEOTEMU_TRAINING_CSV` belum diisi. Skor aturan `1 / (1 + distance_km / 10 + nearby_closures)` hanya dipakai untuk mengurutkan dan bukan peluang terukur.
+
+Backend mengurutkan kandidat rute berdasarkan porsi lahar, dikelompokkan per 5 poin persen karena lebar koridor 150 m adalah asumsi, lalu jarak, lalu skor. Laporan jalan terverifikasi dalam 40 m tetap mengeluarkan rute dari daftar. Angka paparan adalah perkiraan geometri, bukan kondisi jalan; penentuan rute lapangan mengikuti arahan PVMBG dan verifikasi petugas.

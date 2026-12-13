@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"html"
 	"io"
 	"log"
 	"net/http"
@@ -35,8 +34,10 @@ type bulletin struct {
 	Recommendation string             `json:"rekomendasi"`
 	ReportDate     string             `json:"reportDate,omitempty"`
 	Radius         *radiusRestriction `json:"radius,omitempty"`
-	FetchedAt      time.Time          `json:"fetchedAt"`
+	FetchedAt      string             `json:"fetchedAt"`
 	Stale          bool               `json:"stale"`
+
+	fetched time.Time
 }
 
 type entry struct {
@@ -93,11 +94,11 @@ func (h *handler) get(c *gin.Context) {
 		return
 	}
 	data := h.cached(c.Request.Context(), slug, location)
-	if data.FetchedAt.IsZero() {
+	if data.fetched.IsZero() {
 		platform.Fail(c, http.StatusServiceUnavailable, "magma_unavailable", "Data MAGMA sementara tidak tersedia.")
 		return
 	}
-	platform.OK(c, http.StatusOK, data)
+	respond(c, data)
 }
 
 func (h *handler) cached(ctx context.Context, slug string, location area) bulletin {
@@ -111,7 +112,8 @@ func (h *handler) cached(ctx context.Context, slug string, location area) bullet
 		current.nextAttempt = time.Now().Add(h.refresh)
 		current.failed = err != nil
 		if err == nil {
-			value.FetchedAt = time.Now().UTC()
+			value.fetched = time.Now().UTC()
+			value.FetchedAt = value.fetched.Format(time.RFC3339)
 			current.value = value
 		} else {
 			log.Printf("magma %s: %v", slug, err)
@@ -119,7 +121,7 @@ func (h *handler) cached(ctx context.Context, slug string, location area) bullet
 		h.cache[slug] = current
 	}
 	data := current.value
-	data.Stale = current.failed || time.Since(data.FetchedAt) > h.staleAfter
+	data.Stale = current.failed || time.Since(data.fetched) > h.staleAfter
 	return data
 }
 
@@ -157,14 +159,31 @@ func (h *handler) fetch(ctx context.Context, location area) (bulletin, error) {
 	}
 	return bulletin{
 		Kind: "zone", Status: fmt.Sprintf("KRB %s · %s", roman[zone.Zone], location.name),
-		Recommendation: html.UnescapeString(zone.Remark),
+		Recommendation: PlainText(zone.Remark),
 	}, nil
 }
 
 var roman = [...]string{"", "I", "II", "III", "IV"}
-var levels = [...]string{"", "Normal", "Waspada", "Siaga", "Awas"}
+
+// Status tingkat aktivitas diambil apa adanya dari daftar MAGMA, tidak disusun
+// ulang dari angka, karena laporan VAR hanya memuat angka level.
+func (h *handler) fetchStatus(ctx context.Context, location area, token string) (string, error) {
+	var raw rawLevels
+	if err := h.getJSON(ctx, "/v2/volcano/list/status-date", token, &raw); err != nil {
+		return "", err
+	}
+	level := findLevel(toLevels(raw), location.name)
+	if level == nil || level.Status == "" {
+		return "", errors.New("tingkat aktivitas tidak tersedia untuk kawasan ini")
+	}
+	return level.Status, nil
+}
 
 func (h *handler) fetchReport(ctx context.Context, location area, token string) (bulletin, error) {
+	status, err := h.fetchStatus(ctx, location, token)
+	if err != nil {
+		return bulletin{}, err
+	}
 	var response struct {
 		Data []struct {
 			Volcano struct {
@@ -188,8 +207,7 @@ func (h *handler) fetchReport(ctx context.Context, location area, token string) 
 	var latest string
 	var result bulletin
 	for _, item := range response.Data {
-		level := item.Volcano.Status
-		if item.Volcano.Code != location.code || level < 1 || level > 4 || item.Report.Date == "" {
+		if item.Volcano.Code != location.code || item.Report.Date == "" {
 			continue
 		}
 		order := item.Report.Date + "/" + item.Report.Notice
@@ -198,8 +216,8 @@ func (h *handler) fetchReport(ctx context.Context, location area, token string) 
 		}
 		latest = order
 		result = bulletin{
-			Kind: "report", Status: fmt.Sprintf("Level %s (%s)", roman[level], levels[level]),
-			Recommendation: html.UnescapeString(item.Report.Recommendation), ReportDate: item.Report.Date,
+			Kind: "report", Status: status,
+			Recommendation: PlainText(item.Report.Recommendation), ReportDate: item.Report.Date,
 		}
 		result.Radius = extractRadius(result.Recommendation, item.Volcano.Coordinates.Lat, item.Volcano.Coordinates.Lng)
 	}

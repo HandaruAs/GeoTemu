@@ -6,7 +6,7 @@ import MagmaBanner from "../../components/shared/MagmaBanner";
 import MasyarakatView from "./MasyarakatView";
 
 export default function PublicMapView({
-  area, setSelectedArea, setRole, loggedInRelawan, loggedInKoordinator, onLogoutRole,
+  area, setSelectedArea, setRole, loggedInRelawan, loggedInKoordinator, onLogoutRole, onLoginSuccess,
   magma, notice, liveBulletin, zones, poskos, poskoList, jalanRusakList,
   accessRoutes, targetLocations, accessRoutesError, roadReportsError, fase, setFase,
 }) {
@@ -101,7 +101,7 @@ export default function PublicMapView({
             setPanelKind("access");
           }
         }}
-        loggedInRelawan={loggedInRelawan} loggedInKoordinator={loggedInKoordinator} onLogoutRole={onLogoutRole} />
+        loggedInRelawan={loggedInRelawan} loggedInKoordinator={loggedInKoordinator} onLogoutRole={onLogoutRole} onLoginSuccess={onLoginSuccess} />
       {catalogError && <p role="status" className="absolute top-24 left-4 z-2 rounded-xl bg-white px-3 py-2 text-sm">Katalog gunung MAGMA sementara belum tersedia.</p>}
       {!catalog && !catalogError && <p role="status" className="absolute top-24 left-4 z-2 rounded-xl bg-white px-3 py-2 text-sm">Memuat peta dan katalog gunung MAGMA…</p>}
       {(catalog || catalogError) && <GeoMapCanvas wilayah={panelKind === "volcano" ? volcano : area} overviewAreas={volcanoes} onSelectVolcano={selectVolcano} panel={panel}
