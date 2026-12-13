@@ -95,6 +95,25 @@ func nullable(s string) any {
 	return s
 }
 
+// ListVerifiedRoadPoints dipakai untuk menghitung status jalur dari kedekatan
+// titik terhadap geometrinya. Laporan pending dan rejected tidak pernah ikut.
+func (g *gormRepository) ListVerifiedRoadPoints(ctx context.Context, areaSlug string) ([]RoadPoint, error) {
+	q := `SELECT rr.lat, rr.lng, rr.repair_status, rr.status_updated_at AS updated_at
+		FROM road_reports rr JOIN poskos p ON p.id = rr.posko_id JOIN areas a ON a.id = p.area_id
+		WHERE rr.status = 'verified'`
+	args := []any{}
+	if areaSlug != "" {
+		q += ` AND a.slug = ?`
+		args = append(args, areaSlug)
+	}
+	q += ` ORDER BY rr.id`
+	var points []RoadPoint
+	if err := g.db.WithContext(ctx).Raw(q, args...).Scan(&points).Error; err != nil {
+		return nil, err
+	}
+	return points, nil
+}
+
 // ---- jalur ----
 
 func (g *gormRepository) findRoute(ctx context.Context, id int64) (*Route, error) {

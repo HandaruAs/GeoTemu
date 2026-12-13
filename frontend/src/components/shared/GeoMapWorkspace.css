@@ -142,16 +142,21 @@
 .geotemu-login-heading h2 { margin: 0; color: var(--geotemu-ink); font-size: 1.35rem; font-weight: 820; }
 .geotemu-login-heading p { margin: 5px 0 0; color: var(--geotemu-muted); font-size: .88rem; }
 .geotemu-login-close {
-  display: grid;
+  display: inline-flex;
   flex: 0 0 36px;
-  place-items: center;
+  align-items: center;
+  justify-content: center;
   width: 36px;
   height: 36px;
+  padding: 0;
   border-radius: 10px;
   color: var(--geotemu-muted);
   background: rgb(127 41 55 / 7%);
-  font-size: 1.5rem;
   line-height: 1;
+}
+.geotemu-login-close:hover {
+  color: var(--geotemu-red-dark);
+  background: rgb(127 41 55 / 13%);
 }
 .geotemu-login-form { display: grid; gap: 12px; margin-top: 18px; }
 .geotemu-login-form label { display: grid; gap: 7px; color: var(--geotemu-ink); font-size: .86rem; font-weight: 720; }

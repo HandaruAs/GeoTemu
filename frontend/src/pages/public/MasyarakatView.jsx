@@ -13,92 +13,120 @@ export default function MasyarakatView({
     ...accessRoutes.map((route) => ({
       id: `route-${route.id}`,
       jalur: route.name,
-      poskoNama: route.status_label || (route.kind === "main" ? "Jalur utama" : "Jalur alternatif"),
+      poskoNama:
+        route.status_label ||
+        (route.kind === "main" ? "Jalur utama" : "Jalur alternatif"),
     })),
     ...poskoList.flatMap((p) =>
-    (p.jalurAman || []).map((jalur, idx) => ({
-      id: `${p.id}-${idx}`,
-      jalur,
-      poskoNama: p.nama,
-    }))
+      (p.jalurAman || []).map((jalur, idx) => ({
+        id: `${p.id}-${idx}`,
+        jalur,
+        poskoNama: p.nama,
+      }))
     ),
   ];
 
   return (
     <div className="space-y-3">
-        {/* Situasi Kejadian */}
-        <div className="geotemu-map-card">
-          <h2 className="text-base font-extrabold text-slate-900">
-            Situasi Kejadian
-          </h2>
-          <div className="mt-3.5 grid grid-cols-3 gap-1.5 rounded-xl bg-slate-100 p-1 text-xs font-bold sm:text-sm">
-            {[
-              { id: "sebelum", label: "Sebelum" },
-              { id: "saat", label: "Saat" },
-              { id: "setelah", label: "Setelah" },
-            ].map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                aria-pressed={fase === item.id}
-                onClick={() => setFase(item.id)}
-                className={`cursor-pointer rounded-lg py-2 transition ${
-                  fase === item.id
-                    ? "bg-red-600 text-white shadow-2xs"
-                    : "text-slate-700 hover:bg-white hover:text-slate-900"
-                }`}
-              >
-                {item.label}
-              </button>
-            ))}
-            {accessRoutesError && <p role="status" className="text-xs text-red-700">Data jalur belum dapat dimuat dari server.</p>}
-          </div>
-
+      {/* Situasi Kejadian */}
+      <div className="geotemu-map-card">
+        <h2 className="text-base font-extrabold text-slate-900">
+          Situasi Kejadian
+        </h2>
+        <div className="mt-3.5 grid grid-cols-3 gap-1.5 rounded-xl bg-slate-100 p-1 text-xs font-bold sm:text-sm">
+          {[
+            { id: "sebelum", label: "Sebelum" },
+            { id: "saat", label: "Saat" },
+            { id: "setelah", label: "Setelah" },
+          ].map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              aria-pressed={fase === item.id}
+              onClick={() => setFase(item.id)}
+              className={`cursor-pointer rounded-lg py-2 transition ${
+                fase === item.id
+                  ? "bg-red-600 text-white shadow-2xs"
+                  : "text-slate-700 hover:bg-white hover:text-slate-900"
+              }`}
+            >
+              {item.label}
+            </button>
+          ))}
         </div>
 
-        {/* Status Posko */}
-        <div className="geotemu-map-card">
-          <div className="flex items-center justify-between">
-            <h3 className="text-base font-extrabold text-slate-900">Status Posko</h3>
-            {poskosLoaded && <span className="text-xs font-semibold text-slate-500">
+        {accessRoutesError && (
+          <p
+            role="status"
+            className="mt-2.5 w-full rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700"
+          >
+            Data jalur belum dapat dimuat dari server.
+          </p>
+        )}
+      </div>
+
+      {/* Status Posko */}
+      <div className="geotemu-map-card">
+        <div className="flex items-center justify-between">
+          <h3 className="text-base font-extrabold text-slate-900">Status Posko</h3>
+          {poskosLoaded && (
+            <span className="text-xs font-semibold text-slate-500">
               {poskoList.length} posko
-            </span>}
-          </div>
-
-          <div className="mt-3.5 space-y-3">
-            {!poskosLoaded && <p role="status" className="text-sm text-slate-600">{poskosError ? "Daftar posko sementara tidak tersedia." : "Memuat daftar posko…"}</p>}
-            {poskosLoaded && poskoList.length === 0 && (
-              <p className="text-sm text-slate-500">Belum ada posko terdaftar di kawasan ini.</p>
-            )}
-            {poskoList.map((posko) => (
-              <div
-                key={posko.id}
-                className="rounded-xl border border-slate-200/70 bg-slate-50/80 p-3.5"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-bold text-slate-900">{posko.nama}</span>
-                  <span
-                    className={`rounded-full px-3 py-0.5 text-xs font-bold ${
-                      posko.status === "Buka"
-                        ? "bg-emerald-100 text-emerald-800"
-                        : "bg-slate-200 text-slate-700"
-                    }`}
-                  >
-                    {posko.status}
-                  </span>
-                </div>
-                <p className="mt-1.5 text-xs leading-relaxed text-slate-600 sm:text-sm">
-                  {posko.lokasi}
-                </p>
-                <p className="mt-1 text-xs text-slate-500">Kontak: {posko.kontak}</p>
-                {posko.stok && <p className="mt-1 text-xs text-slate-600">Stok bantuan: {posko.stok}</p>}
-              </div>
-            ))}
-          </div>
+            </span>
+          )}
         </div>
 
-        {/* Jalur Aman dan Jalan Rusak Terverifikasi */}
-        {(jalurAmanSemua.length > 0 || fase !== "sebelum") && <div className="geotemu-map-card">
+        <div className="mt-3.5 space-y-3">
+          {!poskosLoaded && (
+            <p role="status" className="text-sm text-slate-600">
+              {poskosError
+                ? "Daftar posko sementara tidak tersedia."
+                : "Memuat daftar posko…"}
+            </p>
+          )}
+          {poskosLoaded && poskoList.length === 0 && (
+            <p className="text-sm text-slate-500">
+              Belum ada posko terdaftar di kawasan ini.
+            </p>
+          )}
+          {poskoList.map((posko) => (
+            <div
+              key={posko.id}
+              className="rounded-xl border border-slate-200/70 bg-slate-50/80 p-3.5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-sm font-bold text-slate-900">
+                  {posko.nama}
+                </span>
+                <span
+                  className={`rounded-full px-3 py-0.5 text-xs font-bold ${
+                    posko.status === "Buka"
+                      ? "bg-emerald-100 text-emerald-800"
+                      : "bg-slate-200 text-slate-700"
+                  }`}
+                >
+                  {posko.status}
+                </span>
+              </div>
+              <p className="mt-1.5 text-xs leading-relaxed text-slate-600 sm:text-sm">
+                {posko.lokasi}
+              </p>
+              <p className="mt-1 text-xs text-slate-500">
+                Kontak: {posko.kontak}
+              </p>
+              {posko.stok && (
+                <p className="mt-1 text-xs text-slate-600">
+                  Stok bantuan: {posko.stok}
+                </p>
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Jalur Aman dan Jalan Rusak Terverifikasi */}
+      {(jalurAmanSemua.length > 0 || fase !== "sebelum") && (
+        <div className="geotemu-map-card">
           <h3 className="text-base font-extrabold text-slate-900">
             {fase === "sebelum"
               ? "Jalur Menuju Posko"
@@ -164,7 +192,8 @@ export default function MasyarakatView({
               )}
             </div>
           )}
-        </div>}
+        </div>
+      )}
     </div>
   );
 }

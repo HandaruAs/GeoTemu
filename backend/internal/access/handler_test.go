@@ -368,3 +368,56 @@ func TestTargets_CRUDAndOwnership(t *testing.T) {
 		t.Error("sasaran harus terhapus")
 	}
 }
+
+// Langkah 10: label jalur berubah setelah ada titik terverifikasi di dekat geometrinya.
+func TestRouteStatus_FollowsVerifiedPointNearGeometry(t *testing.T) {
+	e := newEnv(t)
+	seed(t, e)
+
+	statusOf := func(w *httptest.ResponseRecorder, name string) (string, string) {
+		t.Helper()
+		for _, r := range list(t, w) {
+			if r["name"] == name {
+				return r["status"].(string), r["status_label"].(string)
+			}
+		}
+		t.Fatalf("jalur %q tidak ada: %s", name, w.Body)
+		return "", ""
+	}
+	public := func() *httptest.ResponseRecorder { return e.do("GET", "/api/access-routes", "", "") }
+	mine := func() *httptest.ResponseRecorder {
+		return e.do("GET", "/api/coordinator/access-routes", "", e.token(t, 1, platform.RoleCoordinator))
+	}
+
+	if s, l := statusOf(public(), "Jalur A"); s != "no_report" || l != "belum ada laporan kerusakan" {
+		t.Fatalf("awal: harus belum ada laporan, dapat %q / %q", s, l)
+	}
+
+	// Titik terverifikasi jauh dari jalur: label tidak berubah.
+	e.repo.points["raung"] = []RoadPoint{{Lat: -8.30, Lng: 113.92, RepairStatus: "damaged", UpdatedAt: time.Now()}}
+	if s, _ := statusOf(public(), "Jalur A"); s != "no_report" {
+		t.Fatalf("titik jauh tidak boleh mengubah label, dapat %q", s)
+	}
+
+	// Titik terverifikasi 10 m dari titik sudut Jalur A: label berubah di publik dan di koordinator.
+	near := RoadPoint{Lat: -8.11 + 10/metersPerDegreeLat, Lng: 113.92, RepairStatus: "damaged", UpdatedAt: time.Now()}
+	e.repo.points["raung"] = append(e.repo.points["raung"], near)
+	for name, w := range map[string]*httptest.ResponseRecorder{"publik": public(), "koordinator": mine()} {
+		if s, l := statusOf(w, "Jalur A"); s != "reported_issue" || l != "terdapat kerusakan terverifikasi" {
+			t.Errorf("%s: harus terdapat kerusakan terverifikasi, dapat %q / %q", name, s, l)
+		}
+	}
+
+	// Jalur di wilayah lain tidak ikut berubah.
+	if s, _ := statusOf(public(), "Jalur B"); s != "no_report" {
+		t.Errorf("Jalur B (semeru) tidak boleh berubah, dapat %q", s)
+	}
+
+	// Jalur yang baru dibuat di dekat titik rusak langsung berlabel rusak.
+	w := e.do("POST", "/api/coordinator/access-routes",
+		routeBody("Jalur C", `{"type":"LineString","coordinates":[[113.9199,-8.1100],[113.9201,-8.1100]]}`),
+		e.token(t, 1, platform.RoleCoordinator))
+	if w.Code != http.StatusCreated || obj(t, w)["status"] != "reported_issue" {
+		t.Errorf("jalur baru dekat titik rusak harus berlabel rusak: %d %s", w.Code, w.Body)
+	}
+}
