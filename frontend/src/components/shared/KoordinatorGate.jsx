@@ -674,7 +674,23 @@ export default function KoordinatorGate({
               <input type="number" step="any" placeholder="Lintang tujuan" value={tugasBaru.lat} onChange={(e) => setTugasBaru({ ...tugasBaru, lat: e.target.value })} className="rounded-lg border p-2 text-sm"/>
               <input type="number" step="any" placeholder="Bujur tujuan" value={tugasBaru.lng} onChange={(e) => setTugasBaru({ ...tugasBaru, lng: e.target.value })} className="rounded-lg border p-2 text-sm"/>
             </div>
-            <button type="button" onClick={() => targetCoords && setTugasBaru((prev) => ({ ...prev, lat: String(targetCoords.lat), lng: String(targetCoords.lng) }))} disabled={!targetCoords} className="rounded-lg border border-blue-300 bg-blue-50 px-3 py-1.5 text-xs font-bold text-blue-800 disabled:opacity-50">Ambil Titik Sasaran Peta</button>
+            <p className="text-xs text-slate-500" aria-live="polite">
+              {selectedCoords
+                ? `Titik peta dipilih: ${selectedCoords.lat.toFixed(5)}, ${selectedCoords.lng.toFixed(5)}`
+                : "Klik peta di atas untuk memilih titik tujuan."}
+            </p>
+            <button
+              type="button"
+              onClick={() => selectedCoords && setTugasBaru((prev) => ({
+                ...prev,
+                lat: String(selectedCoords.lat),
+                lng: String(selectedCoords.lng),
+              }))}
+              disabled={!selectedCoords}
+              className="rounded-lg border border-blue-300 bg-blue-50 px-3 py-1.5 text-xs font-bold text-blue-800 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Gunakan Titik Peta Terpilih
+            </button>
             {titikRusakTerdekat?.jarakKm !== undefined && tugasBaru.lat && tugasBaru.lng && (
               <div className={`rounded-lg border p-3 text-xs ${titikRusakTerdekat.jarakKm <= 2 ? "border-red-300 bg-red-50 text-red-900" : "border-amber-200 bg-amber-50 text-amber-900"}`}>
                 {titikRusakTerdekat.jarakKm <= 2
