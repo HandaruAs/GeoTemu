@@ -15,14 +15,46 @@ func fieldsErr(f map[string]string) error {
 	return &ValidationError{Fields: f}
 }
 
+// annotate melengkapi status jalur dengan titik terverifikasi yang berada
+// dekat geometrinya. Bila titiknya gagal dibaca, error dikembalikan: lebih baik
+// gagal daripada menampilkan "belum ada laporan kerusakan" yang belum tentu benar.
+func (s *Service) annotate(ctx context.Context, routes ...*Route) error {
+	byArea := map[string][]*Route{}
+	for _, r := range routes {
+		byArea[r.AreaSlug] = append(byArea[r.AreaSlug], r)
+	}
+	for area, group := range byArea {
+		points, err := s.repo.ListVerifiedRoadPoints(ctx, area)
+		if err != nil {
+			return err
+		}
+		ApplyRoadPoints(group, points)
+	}
+	return nil
+}
+
 // ---- jalur ----
 
 func (s *Service) ListRoutesPublic(ctx context.Context, areaSlug string) ([]*Route, error) {
-	return s.repo.ListRoutesPublic(ctx, areaSlug)
+	routes, err := s.repo.ListRoutesPublic(ctx, areaSlug)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.annotate(ctx, routes...); err != nil {
+		return nil, err
+	}
+	return routes, nil
 }
 
 func (s *Service) ListRoutesMine(ctx context.Context, poskoID int64) ([]*Route, error) {
-	return s.repo.ListRoutesByPosko(ctx, poskoID)
+	routes, err := s.repo.ListRoutesByPosko(ctx, poskoID)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.annotate(ctx, routes...); err != nil {
+		return nil, err
+	}
+	return routes, nil
 }
 
 func (s *Service) CreateRoute(ctx context.Context, poskoID int64, in RouteInput) (*Route, error) {
@@ -30,7 +62,14 @@ func (s *Service) CreateRoute(ctx context.Context, poskoID int64, in RouteInput)
 	if err := fieldsErr(f); err != nil {
 		return nil, err
 	}
-	return s.repo.CreateRoute(ctx, poskoID, d)
+	route, err := s.repo.CreateRoute(ctx, poskoID, d)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.annotate(ctx, route); err != nil {
+		return nil, err
+	}
+	return route, nil
 }
 
 func (s *Service) UpdateRoute(ctx context.Context, poskoID, id int64, in RoutePatch) (*Route, error) {
@@ -38,7 +77,14 @@ func (s *Service) UpdateRoute(ctx context.Context, poskoID, id int64, in RoutePa
 	if err := fieldsErr(f); err != nil {
 		return nil, err
 	}
-	return s.repo.UpdateRoute(ctx, poskoID, id, p)
+	route, err := s.repo.UpdateRoute(ctx, poskoID, id, p)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.annotate(ctx, route); err != nil {
+		return nil, err
+	}
+	return route, nil
 }
 
 func (s *Service) DeleteRoute(ctx context.Context, poskoID, id int64) error {

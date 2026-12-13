@@ -13,10 +13,29 @@ type fakeRepo struct {
 	nextID  int64
 	routes  map[int64]*Route
 	targets map[int64]*Target
+	// points = laporan jalan terverifikasi per slug wilayah.
+	points map[string][]RoadPoint
+	// pointsErr, bila diisi, membuat ListVerifiedRoadPoints gagal.
+	pointsErr error
 }
 
 func newFakeRepo() *fakeRepo {
-	return &fakeRepo{nextID: 100, routes: map[int64]*Route{}, targets: map[int64]*Target{}}
+	return &fakeRepo{nextID: 100, routes: map[int64]*Route{}, targets: map[int64]*Target{},
+		points: map[string][]RoadPoint{}}
+}
+
+func (f *fakeRepo) ListVerifiedRoadPoints(_ context.Context, area string) ([]RoadPoint, error) {
+	if f.pointsErr != nil {
+		return nil, f.pointsErr
+	}
+	if area != "" {
+		return append([]RoadPoint(nil), f.points[area]...), nil
+	}
+	var all []RoadPoint
+	for _, pts := range f.points {
+		all = append(all, pts...)
+	}
+	return all, nil
 }
 
 func (f *fakeRepo) id() int64 { f.nextID++; return f.nextID }
