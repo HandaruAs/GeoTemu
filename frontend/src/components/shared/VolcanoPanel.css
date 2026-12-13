@@ -4,16 +4,16 @@
   --panel-muted: #70666a;
   --panel-accent: #872738;
   width: min(420px, calc(100% - 44px));
-  background: #faf8f7;
-  border: 1px solid #e9dfe0;
+  background: linear-gradient(145deg, #fff8f8, #f5e8eb);
+  border: 1px solid rgb(255 255 255 / 78%);
   border-radius: 24px;
-  box-shadow: 0 12px 48px #31202726, 0 2px 6px #3120270a;
+  box-shadow: 0 16px 48px rgb(57 20 32 / 16%), 0 3px 12px rgb(75 30 42 / 7%), inset 0 1px rgb(255 255 255 / 90%);
   color: var(--panel-ink);
 }
 .geotemu-map-panel[data-kind]:not([data-kind="access"]) .geotemu-map-panel-heading {
   padding: 23px 22px 20px;
-  border-bottom: 1px solid #e9e1e1;
-  background: #fff;
+  border-bottom: 1px solid rgb(151 82 99 / 12%);
+  background: linear-gradient(120deg, rgb(255 255 255 / 64%), rgb(250 215 223 / 32%));
 }
 .volcano-eyebrow { display: flex; align-items: center; gap: 7px; margin-bottom: 10px; color: #872738; font-size: 10px; font-weight: 750; letter-spacing: .1em; }
 .geotemu-map-panel[data-kind]:not([data-kind="access"]) h1 { font-size: 32px; line-height: 1.1; color: #34272c; letter-spacing: -.045em; }
@@ -32,7 +32,23 @@
 .volcano-facts em { font-size: 12px; font-weight: 500; font-style: normal; color: #70666a; letter-spacing: 0; }
 .volcano-catalog-source { margin-top: 15px; color: #776b70; font-size: 10px; line-height: 1.7; }
 .volcano-catalog-source span { display: block; }
-.volcano-panel-sections > .geotemu-map-card { margin: 0; padding: 18px; background: #fff; border: 1px solid #ece5e5; border-radius: 17px; }
+.volcano-panel-sections > .geotemu-map-card {
+  margin: 0;
+  padding: 18px;
+  background: linear-gradient(135deg, rgb(255 255 255 / 86%), rgb(255 243 246 / 72%));
+  border: 1px solid rgb(255 255 255 / 82%);
+  border-radius: 17px;
+  box-shadow: 0 5px 18px rgb(114 40 61 / 6%), 0 1px 4px rgb(85 36 49 / 3%), inset 0 1px rgb(255 255 255 / 85%);
+}
+
+@supports (backdrop-filter: blur(1px)) {
+  .geotemu-map-panel[data-kind="volcano"],
+  .geotemu-map-panel[data-kind="catalog"] {
+    background: linear-gradient(145deg, rgb(255 250 251 / 78%), rgb(249 224 231 / 68%));
+    backdrop-filter: blur(24px) saturate(135%);
+    -webkit-backdrop-filter: blur(24px) saturate(135%);
+  }
+}
 .volcano-section-heading { display: flex; align-items: center; gap: 10px; }
 .volcano-section-icon { display: grid; place-items: center; flex: none; width: 36px; height: 36px; color: #872738; background: #f7edf0; border-radius: 11px; }
 .volcano-section-heading > div { flex: 1; min-width: 0; }

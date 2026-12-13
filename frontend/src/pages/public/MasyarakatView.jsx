@@ -1,11 +1,14 @@
 export default function MasyarakatView({
   fase,
   setFase,
-  poskoList,
-  poskosLoaded,
-  poskosError,
-  jalanRusakList,
+  poskoList = [],
+  poskosLoaded = false,
+  poskosError = null,
+  jalanRusakList = [],
   accessRoutes = [],
+  safeZones = [],
+  magma = null,
+  notice = null,
   accessRoutesError,
   roadReportsError,
 }) {
@@ -25,6 +28,34 @@ export default function MasyarakatView({
       }))
     ),
   ];
+
+  const wilayahAmanList = [
+    ...safeZones.map((zone, idx) => ({
+      id: zone.id ?? `safe-${idx}`,
+      nama: zone.name || zone.nama,
+      keterangan: zone.notes || zone.keterangan || "Aman untuk ditempati/diakses",
+    })),
+    ...poskoList
+      .filter((p) => p.status === "Buka")
+      .map((p) => ({
+        id: `posko-${p.id}`,
+        nama: p.nama,
+        keterangan: p.lokasi,
+      })),
+  ];
+
+  const ringkasanFase =
+    fase === "sebelum"
+      ? `${magma?.status ? `${magma.status} · ` : ""}${
+          magma?.rekomendasi || "Pantau tingkat aktivitas dan rekomendasi resmi."
+        }`
+      : fase === "saat"
+      ? notice?.catatanSaatKejadian ||
+        notice?.rekomendasi ||
+        "Pantau dampak kejadian dan titik jalan rusak/terdampak terverifikasi."
+      : notice?.catatanPascaKejadian ||
+        notice?.rekomendasi ||
+        "Perhatikan dampak lanjutan dan gunakan titik atau wilayah aman yang telah diverifikasi.";
 
   return (
     <div className="space-y-3">
@@ -55,6 +86,10 @@ export default function MasyarakatView({
           ))}
         </div>
 
+        <p className="mt-2.5 text-xs leading-relaxed text-slate-600">
+          {ringkasanFase}
+        </p>
+
         {accessRoutesError && (
           <p
             role="status"
@@ -64,6 +99,30 @@ export default function MasyarakatView({
           </p>
         )}
       </div>
+
+      {/* Wilayah Aman Terverifikasi (fase Setelah, tampil bila ada data) */}
+      {fase === "setelah" && wilayahAmanList.length > 0 && (
+        <div className="geotemu-map-card">
+          <h3 className="text-base font-extrabold text-slate-900">
+            Wilayah & Tempat Aman
+          </h3>
+          <div className="mt-3 space-y-2.5">
+            {wilayahAmanList.map((item) => (
+              <div
+                key={item.id}
+                className="rounded-xl border border-emerald-200/80 bg-emerald-50/60 p-3.5"
+              >
+                <p className="text-xs font-bold text-emerald-950 sm:text-sm">
+                  {item.nama}
+                </p>
+                <p className="mt-1 text-xs text-emerald-800">
+                  {item.keterangan}
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Status Posko */}
       <div className="geotemu-map-card">

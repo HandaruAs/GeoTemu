@@ -1,41 +1,76 @@
 import AnimatedAccordion from "../ui/AnimatedAccordion";
-import PanelIcon from "../ui/PanelIcon";
 
 export default function MagmaBanner({ magma, notice, fase, compact = false }) {
+  if (!magma) return null;
+
   const zone = magma.kind === "zone";
-  const note = fase === "saat" ? notice?.catatanSaatKejadian
-    : fase === "setelah" ? notice?.catatanPascaKejadian : notice?.rekomendasi;
+  const isUnavailable = !magma.status || /sementara tidak tersedia/i.test(magma.status);
+  const badgeText = isUnavailable ? "Belum tersedia" : magma.status;
+  const note =
+    fase === "saat"
+      ? notice?.catatanSaatKejadian
+      : fase === "setelah"
+      ? notice?.catatanPascaKejadian
+      : notice?.rekomendasi;
+
   const recommendation = magma.rekomendasi && (
     <p className="mt-3 whitespace-pre-line text-xs leading-relaxed text-slate-700 sm:text-sm">
       {magma.rekomendasi}
     </p>
   );
 
-  if (compact) return (
-    <section aria-label="Informasi MAGMA" className="geotemu-map-card geotemu-map-bulletin volcano-bulletin">
-      <div className="volcano-section-heading">
-        <span className="volcano-section-icon"><PanelIcon name="shield" /></span>
-        <div><h2>{zone ? "Informasi kawasan" : "Laporan aktivitas"}</h2><p>{magma.sumber || "MAGMA Indonesia, PVMBG"}</p></div>
-        <span className="volcano-status" data-level={/IV|Awas/i.test(magma.status) ? "4" : /III|Siaga/i.test(magma.status) ? "3" : /II|Waspada/i.test(magma.status) ? "2" : "1"}>{magma.status}</span>
-      </div>
-      {magma.updatedAt && <p className="volcano-report-date"><PanelIcon name="clock" size={14} />{zone ? "Diambil " : "Tanggal laporan "}<strong>{magma.updatedAt}</strong></p>}
-      {recommendation && <AnimatedAccordion title={zone ? "Keterangan zonasi MAGMA" : "Rekomendasi PVMBG"}>{recommendation}</AnimatedAccordion>}
-      {zone && <p className="volcano-data-note">Laporan aktivitas dan rekomendasi MAGMA belum tersedia.</p>}
-      {magma.stale && <p className="volcano-data-note">Menampilkan data tersimpan. Pembaruan MAGMA tertunda.</p>}
-      {notice && <p className="volcano-data-note"><strong>Catatan koordinator (sesi ini)</strong> · {notice.status} {note || notice.rekomendasi}</p>}
-      <p className="volcano-attribution">Bersumber dari <strong>MAGMA Indonesia, PVMBG</strong>. GeoTemu <strong>bukan kanal peringatan resmi PVMBG</strong>.</p>
-    </section>
-  );
+  if (compact) {
+    return (
+      <section aria-label="Informasi MAGMA" className="geotemu-map-card geotemu-map-bulletin volcano-bulletin">
+        <div className="volcano-section-heading">
+          <div>
+            <h2>{zone ? "Informasi kawasan" : "Laporan aktivitas"}</h2>
+            <p>{magma.sumber || "MAGMA Indonesia, PVMBG"}</p>
+          </div>
+          <span
+            className="volcano-status"
+            style={{ backgroundColor: "#fee2e2", color: "#991b1b" }}
+            data-level={/IV|Awas/i.test(magma.status) ? "4" : /III|Siaga/i.test(magma.status) ? "3" : /II|Waspada/i.test(magma.status) ? "2" : "1"}
+          >
+            {badgeText}
+          </span>
+        </div>
+        {isUnavailable && (
+          <p className="volcano-data-note" style={{ color: "#991b1b" }}>
+            MAGMA sementara tidak tersedia.
+          </p>
+        )}
+        {magma.updatedAt && (
+          <p className="volcano-report-date">
+            {zone ? "Diambil " : "Tanggal laporan "}
+            <strong>{magma.updatedAt}</strong>
+          </p>
+        )}
+        {recommendation && (
+          <AnimatedAccordion title={zone ? "Keterangan zonasi MAGMA" : "Rekomendasi PVMBG"}>
+            {recommendation}
+          </AnimatedAccordion>
+        )}
+        {zone && <p className="volcano-data-note">Laporan aktivitas dan rekomendasi MAGMA belum tersedia.</p>}
+        {magma.stale && <p className="volcano-data-note">Menampilkan data tersimpan. Pembaruan MAGMA tertunda.</p>}
+        {notice && (
+          <p className="volcano-data-note">
+            <strong>Catatan koordinator (sesi ini)</strong> · {notice.status} {note || notice.rekomendasi}
+          </p>
+        )}
+        <p className="volcano-attribution">
+          Bersumber dari <strong>MAGMA Indonesia, PVMBG</strong>. GeoTemu <strong>bukan kanal peringatan resmi PVMBG</strong>.
+        </p>
+      </section>
+    );
+  }
 
   return (
-    <section aria-label="Informasi MAGMA" className={compact ? "geotemu-map-card geotemu-map-bulletin" : "rounded-2xl border border-amber-200/90 bg-white/95 p-4 shadow-2xs"}>
+    <section aria-label="Informasi MAGMA" className="rounded-2xl border border-red-200/90 bg-white/95 p-4 shadow-2xs">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
         <div className="flex flex-wrap items-center gap-2">
-          <span className={magma.kind
-            ? "rounded-lg bg-red-600 px-3 py-1 text-xs font-bold text-white"
-            : "inline-flex items-center gap-2 rounded-full border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-900"}>
-            {!magma.kind && <span className="h-2 w-2 rounded-full bg-amber-500" aria-hidden="true" />}
-            {magma.status}
+          <span className="rounded-lg bg-red-600 px-3 py-1 text-xs font-bold text-white">
+            {badgeText}
           </span>
           <span className="text-xs font-bold text-slate-800">
             {zone ? "Kawasan Rawan Bencana di titik pusat peta" : "Laporan aktivitas gunung api"}
@@ -50,14 +85,13 @@ export default function MagmaBanner({ magma, notice, fase, compact = false }) {
         )}
       </div>
 
-      {compact && recommendation ? (
-        <details className="geotemu-map-disclosure mt-3">
-          <summary>{zone ? "Keterangan zonasi MAGMA" : "Rekomendasi PVMBG"}</summary>
-          {recommendation}
-        </details>
-      ) : (
-        recommendation
+      {isUnavailable && (
+        <p className="mt-2 text-xs font-medium text-red-700">
+          MAGMA sementara tidak tersedia.
+        </p>
       )}
+
+      {recommendation}
 
       {zone && (
         <p className="mt-2 text-xs text-slate-500">Laporan aktivitas dan rekomendasi MAGMA belum tersedia.</p>
