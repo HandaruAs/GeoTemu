@@ -42,9 +42,10 @@ type Snapshot[T any] struct {
 }
 
 type Service struct {
-	client Client
-	areas  []Area
-	opt    Options
+	catalog Cell[[]Volcano]
+	client  Client
+	areas   []Area
+	opt     Options
 
 	levels   Cell[[]LevelGroupDTO]
 	eruption Cell[*EruptionDTO]
@@ -115,6 +116,7 @@ func (s *Service) Refresh(ctx context.Context) {
 			return s.refreshAreaEruption(ctx, a)
 		}})
 	}
+	steps = append(steps, step{"katalog gunung", s.refreshCatalog})
 
 	for i, st := range steps {
 		if ctx.Err() != nil {

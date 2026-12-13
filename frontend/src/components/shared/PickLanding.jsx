@@ -1,4 +1,5 @@
 import MagmaPixelCorner from "./MagmaPixelCorner";
+import GeoTemuLogo from "./GeoTemuLogo";
 
 export default function QuickLanding({ magma, onEnterApp }) {
   return (
@@ -23,8 +24,8 @@ export default function QuickLanding({ magma, onEnterApp }) {
 
       {/* Hero Center */}
       <main className="relative z-10 mx-auto my-auto max-w-2xl text-center">
-        <div className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-red-600 to-orange-500 text-xl font-extrabold text-white shadow-md">
-          GT
+        <div className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-2xl bg-white shadow-md">
+          <GeoTemuLogo symbolOnly />
         </div>
 
         <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-amber-300 bg-amber-50 px-3.5 py-1 text-xs font-semibold text-amber-950">

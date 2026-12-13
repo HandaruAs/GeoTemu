@@ -1,10 +1,12 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 
 export default function HazardSelect({ label, value, options, onChange }) {
   const [open, setOpen] = useState(false);
   const root = useRef(null);
   const trigger = useRef(null);
   const listId = useId();
+  const reduce = useReducedMotion();
   const selected = options.find((option) => option.value === value) ?? options[0];
 
   useEffect(() => {
@@ -40,7 +42,11 @@ export default function HazardSelect({ label, value, options, onChange }) {
           <path d="m6 9 6 6 6-6" />
         </svg>
       </button>
-      <ul id={listId} className="hazard-select-list" hidden={!open}>
+      <AnimatePresence>
+      {open && <motion.ul id={listId} className="hazard-select-list"
+        initial={{ opacity: 0, height: 0, y: -4 }} animate={{ opacity: 1, height: "auto", y: 0 }}
+        exit={{ opacity: 0, height: 0, y: -4 }} inert={!open}
+        transition={{ duration: reduce ? 0 : .2 }}>
         {options.map((option) => (
           <li key={option.value}>
             <button type="button" aria-pressed={option.value === value}
@@ -50,7 +56,8 @@ export default function HazardSelect({ label, value, options, onChange }) {
             </button>
           </li>
         ))}
-      </ul>
+      </motion.ul>}
+      </AnimatePresence>
     </div>
   );
 }

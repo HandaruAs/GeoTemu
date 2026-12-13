@@ -1,4 +1,5 @@
 import IndonesiaMapBackdrop from "./IndonesiaMapBackdrop";
+import GeoTemuLogo from "./GeoTemuLogo";
 
 export default function QuickLanding({ magma, onEnterApp }) {
   return (
@@ -8,9 +9,7 @@ export default function QuickLanding({ magma, onEnterApp }) {
       {/* Bar Atas: Akses Relawan di Pojok Kanan Atas */}
       <div className="relative z-10 flex w-full items-center justify-between">
         <div className="flex items-center gap-2.5">
-          <span className="text-lg font-extrabold tracking-tight text-slate-900">
-            GeoTemu
-          </span>
+          <GeoTemuLogo />
           <span className="hidden rounded-md border border-red-200 bg-red-50/90 px-2.5 py-0.5 text-xs font-semibold text-red-700 sm:inline-block">
             MAGMA · PVMBG
           </span>

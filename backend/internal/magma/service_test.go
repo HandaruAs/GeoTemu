@@ -68,6 +68,7 @@ func newFakeClient() *fakeClient {
 	return &fakeClient{
 		resp: map[string]string{
 			pathLevels: levelsJSON, pathEruption: eruptionJSON, pathQuake: quakeJSON, pathGround: groundJSON,
+			"/v2/volcano/list": `[{"ga_code":"SMR","ga_nama_gapi":"Semeru","ga_lat_gapi":-8.108,"ga_lon_gapi":112.92}]`,
 			pathVenRAU: venRAUJSON, pathVenSMR: venSMRJSON,
 		},
 		err:   map[string]error{},
@@ -291,7 +292,7 @@ func TestRefresh_KegagalanBiasaTidakMenghentikanDatasetLain(t *testing.T) {
 func TestRefresh_TidakMemanggilEndpointDiLuarDaftar(t *testing.T) {
 	svc, fc, _ := newTestService(t)
 	svc.Refresh(context.Background())
-	allowed := map[string]bool{pathLevels: true, pathEruption: true, pathQuake: true, pathGround: true, pathVenRAU: true, pathVenSMR: true}
+	allowed := map[string]bool{pathLevels: true, pathEruption: true, pathQuake: true, pathGround: true, pathVenRAU: true, pathVenSMR: true, "/v2/volcano/list": true}
 	for key := range fc.calls {
 		if !allowed[key] {
 			t.Errorf("endpoint di luar rencana dipanggil: %s", key)
