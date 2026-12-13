@@ -19,7 +19,6 @@ function haversineKm(from, to) {
 export default function KoordinatorGate({
   account,
   onLoginSuccess,
-  onLogout,
   laporanMasuk = [],
   relawanDaftar = [],
   poskoList = [],
@@ -50,7 +49,6 @@ export default function KoordinatorGate({
     password: "",
     error: "",
   });
-  const [authMode, setAuthMode] = useState("login");
   const [registerForm, setRegisterForm] = useState({
     name: "",
     email: "",
@@ -66,6 +64,8 @@ export default function KoordinatorGate({
   });
   const [poskoDraft, setPoskoDraft] = useState({});
   const [poskoFeedback, setPoskoFeedback] = useState({});
+  const [registrationMenuOpen, setRegistrationMenuOpen] = useState(false);
+  const [registrationFeedback, setRegistrationFeedback] = useState(null);
   const [generatedRegistrationLink, setGeneratedRegistrationLink] = useState("");
   const [registrationLinkError, setRegistrationLinkError] = useState("");
   const [photoPreview, setPhotoPreview] = useState(null);
@@ -137,11 +137,11 @@ export default function KoordinatorGate({
     const latEmpty = registerForm.lat === "";
     const lngEmpty = registerForm.lng === "";
     if (latEmpty !== lngEmpty) {
-      setForm((current) => ({ ...current, error: "Isi koordinat lintang dan bujur bersamaan, atau kosongkan keduanya." }));
+      setRegistrationFeedback({ type: "error", text: "Isi koordinat lintang dan bujur bersamaan." });
       return;
     }
     try {
-      const session = await apiRequest("/api/auth/register/coordinator", {
+      await apiRequest("/api/auth/register/coordinator", {
         method: "POST",
         body: {
           name: registerForm.name,
@@ -159,11 +159,22 @@ export default function KoordinatorGate({
           },
         },
       });
-      setAuthToken(session.token);
-      setForm((current) => ({ ...current, error: "" }));
-      onLoginSuccess(session);
+      setRegisterForm({
+        name: "",
+        email: "",
+        phone: "",
+        password: "",
+        inviteCode: "",
+        area: selectedArea,
+        poskoName: "",
+        poskoAddress: "",
+        poskoPhone: "",
+        lat: "",
+        lng: "",
+      });
+      setRegistrationFeedback({ type: "success", text: "Koordinator dan posko berhasil didaftarkan." });
     } catch (error) {
-      setForm((current) => ({ ...current, error: error.message }));
+      setRegistrationFeedback({ type: "error", text: error.message });
     }
   }
 
@@ -189,11 +200,7 @@ export default function KoordinatorGate({
           Akses khusus koordinator posko untuk memantau notifikasi progres tugas relawan, memverifikasi laporan jalan rusak, dan mengelola posko.
         </p>
 
-        <div className="mt-5 flex gap-2">
-          <button type="button" onClick={() => { setAuthMode("login"); setForm({ ...form, error: "" }); }} className={`rounded-lg px-3 py-2 text-xs font-bold ${authMode === "login" ? "bg-red-600 text-white" : "bg-slate-100 text-slate-700"}`}>Masuk</button>
-          <button type="button" onClick={() => { setAuthMode("register"); setForm({ ...form, error: "" }); }} className={`rounded-lg px-3 py-2 text-xs font-bold ${authMode === "register" ? "bg-red-600 text-white" : "bg-slate-100 text-slate-700"}`}>Daftarkan koordinator & posko</button>
-        </div>
-        {authMode === "login" ? <form onSubmit={handleSubmit} className="mt-5 space-y-3.5">
+        <form onSubmit={handleSubmit} className="mt-5 space-y-3.5">
           <div>
             <label className="block text-[11px] font-bold tracking-wider text-slate-600 uppercase">
               EMAIL KOORDINATOR
@@ -238,25 +245,7 @@ export default function KoordinatorGate({
               Masuk sebagai Koordinator
             </button>
           </div>
-        </form> : <form onSubmit={handleRegisterSubmit} className="mt-5 grid gap-3 sm:grid-cols-2" autoComplete="on">
-          <input required name="name" autoComplete="name" placeholder="Nama koordinator" value={registerForm.name} onChange={(event) => setRegisterForm({ ...registerForm, name: event.target.value })} className="rounded-xl border bg-slate-50 px-3 py-2 text-sm"/>
-          <input required type="email" name="email" autoComplete="email" placeholder="Email" value={registerForm.email} onChange={(event) => setRegisterForm({ ...registerForm, email: event.target.value })} className="rounded-xl border bg-slate-50 px-3 py-2 text-sm"/>
-          <input required type="tel" name="phone" autoComplete="tel" placeholder="Telepon koordinator" value={registerForm.phone} onChange={(event) => setRegisterForm({ ...registerForm, phone: event.target.value })} className="rounded-xl border bg-slate-50 px-3 py-2 text-sm"/>
-          <input required minLength={8} type="password" name="password" autoComplete="new-password" placeholder="Kata sandi (min. 8 karakter)" value={registerForm.password} onChange={(event) => setRegisterForm({ ...registerForm, password: event.target.value })} className="rounded-xl border bg-slate-50 px-3 py-2 text-sm"/>
-          <select required name="area" autoComplete="off" value={registerForm.area} onChange={(event) => setRegisterForm({ ...registerForm, area: event.target.value })} className="rounded-xl border bg-slate-50 px-3 py-2 text-sm">
-            {wilayahList.map((area) => <option key={area.id} value={area.id}>{area.nama}</option>)}
-          </select>
-          <input name="invite-code" autoComplete="off" placeholder="Kode undangan (jika diminta)" value={registerForm.inviteCode} onChange={(event) => setRegisterForm({ ...registerForm, inviteCode: event.target.value })} className="rounded-xl border bg-slate-50 px-3 py-2 text-sm"/>
-          <input required name="organization" autoComplete="organization" placeholder="Nama posko" value={registerForm.poskoName} onChange={(event) => setRegisterForm({ ...registerForm, poskoName: event.target.value })} className="rounded-xl border bg-slate-50 px-3 py-2 text-sm"/>
-          <input required name="street-address" autoComplete="street-address" placeholder="Alamat posko" value={registerForm.poskoAddress} onChange={(event) => setRegisterForm({ ...registerForm, poskoAddress: event.target.value })} className="rounded-xl border bg-slate-50 px-3 py-2 text-sm"/>
-          <input type="tel" name="posko-phone" autoComplete="off" placeholder="Telepon posko (opsional)" value={registerForm.poskoPhone} onChange={(event) => setRegisterForm({ ...registerForm, poskoPhone: event.target.value })} className="rounded-xl border bg-slate-50 px-3 py-2 text-sm"/>
-          <div className="grid grid-cols-2 gap-2">
-            <input required type="number" name="latitude" autoComplete="off" step="any" placeholder="Lintang posko" value={registerForm.lat} onChange={(event) => setRegisterForm({ ...registerForm, lat: event.target.value })} className="min-w-0 rounded-xl border bg-slate-50 px-3 py-2 text-sm"/>
-            <input required type="number" name="longitude" autoComplete="off" step="any" placeholder="Bujur posko" value={registerForm.lng} onChange={(event) => setRegisterForm({ ...registerForm, lng: event.target.value })} className="min-w-0 rounded-xl border bg-slate-50 px-3 py-2 text-sm"/>
-          </div>
-          {form.error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800 sm:col-span-2">{form.error}</p>}
-          <button className="rounded-xl bg-red-600 px-4 py-2.5 text-xs font-bold text-white sm:col-span-2">Daftarkan koordinator dan posko</button>
-        </form>}
+        </form>
       </div>
     );
   }
@@ -275,12 +264,55 @@ export default function KoordinatorGate({
 
         <button
           type="button"
-          onClick={onLogout}
-          className="cursor-pointer rounded-xl border border-slate-200 px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          aria-expanded={registrationMenuOpen}
+          aria-controls="coordinator-registration"
+          onClick={() => {
+            setRegistrationMenuOpen((open) => !open);
+            setRegistrationFeedback(null);
+            setRegisterForm((current) => ({ ...current, area: selectedArea }));
+          }}
+          className="cursor-pointer rounded-xl bg-red-600 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-red-700"
         >
-          Keluar Koordinator
+          Daftarkan koordinator &amp; posko
         </button>
       </div>
+
+      {registrationMenuOpen && (
+        <section id="coordinator-registration" className="rounded-2xl border border-red-100 bg-white p-5 shadow-2xs">
+          <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h3 className="font-extrabold text-slate-900">Daftarkan koordinator dan posko</h3>
+              <p className="mt-1 text-xs text-slate-500">Formulir ini tersedia dari dashboard koordinator. Pendaftaran baru memerlukan kode undangan jika diwajibkan.</p>
+            </div>
+            <button type="button" onClick={() => setRegistrationMenuOpen(false)} className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-700">
+              Tutup
+            </button>
+          </div>
+          <form onSubmit={handleRegisterSubmit} className="grid gap-3 sm:grid-cols-2" autoComplete="on">
+            <input required name="name" autoComplete="name" placeholder="Nama koordinator" value={registerForm.name} onChange={(event) => setRegisterForm({ ...registerForm, name: event.target.value })} className="rounded-xl border bg-slate-50 px-3 py-2 text-sm"/>
+            <input required type="email" name="email" autoComplete="email" placeholder="Email" value={registerForm.email} onChange={(event) => setRegisterForm({ ...registerForm, email: event.target.value })} className="rounded-xl border bg-slate-50 px-3 py-2 text-sm"/>
+            <input required type="tel" name="phone" autoComplete="tel" placeholder="Telepon koordinator" value={registerForm.phone} onChange={(event) => setRegisterForm({ ...registerForm, phone: event.target.value })} className="rounded-xl border bg-slate-50 px-3 py-2 text-sm"/>
+            <input required minLength={8} type="password" name="password" autoComplete="new-password" placeholder="Kata sandi (min. 8 karakter)" value={registerForm.password} onChange={(event) => setRegisterForm({ ...registerForm, password: event.target.value })} className="rounded-xl border bg-slate-50 px-3 py-2 text-sm"/>
+            <select required name="area" autoComplete="off" value={registerForm.area} onChange={(event) => setRegisterForm({ ...registerForm, area: event.target.value })} className="rounded-xl border bg-slate-50 px-3 py-2 text-sm">
+              {wilayahList.map((area) => <option key={area.id} value={area.id}>{area.nama}</option>)}
+            </select>
+            <input name="invite-code" autoComplete="off" placeholder="Kode undangan (jika diminta)" value={registerForm.inviteCode} onChange={(event) => setRegisterForm({ ...registerForm, inviteCode: event.target.value })} className="rounded-xl border bg-slate-50 px-3 py-2 text-sm"/>
+            <input required name="organization" autoComplete="organization" placeholder="Nama posko" value={registerForm.poskoName} onChange={(event) => setRegisterForm({ ...registerForm, poskoName: event.target.value })} className="rounded-xl border bg-slate-50 px-3 py-2 text-sm"/>
+            <input required name="street-address" autoComplete="street-address" placeholder="Alamat posko" value={registerForm.poskoAddress} onChange={(event) => setRegisterForm({ ...registerForm, poskoAddress: event.target.value })} className="rounded-xl border bg-slate-50 px-3 py-2 text-sm"/>
+            <input type="tel" name="posko-phone" autoComplete="off" placeholder="Telepon posko (opsional)" value={registerForm.poskoPhone} onChange={(event) => setRegisterForm({ ...registerForm, poskoPhone: event.target.value })} className="rounded-xl border bg-slate-50 px-3 py-2 text-sm"/>
+            <div className="grid grid-cols-2 gap-2">
+              <input required type="number" name="latitude" autoComplete="off" step="any" placeholder="Lintang posko" value={registerForm.lat} onChange={(event) => setRegisterForm({ ...registerForm, lat: event.target.value })} className="min-w-0 rounded-xl border bg-slate-50 px-3 py-2 text-sm"/>
+              <input required type="number" name="longitude" autoComplete="off" step="any" placeholder="Bujur posko" value={registerForm.lng} onChange={(event) => setRegisterForm({ ...registerForm, lng: event.target.value })} className="min-w-0 rounded-xl border bg-slate-50 px-3 py-2 text-sm"/>
+            </div>
+            {registrationFeedback && (
+              <p role={registrationFeedback.type === "error" ? "alert" : "status"} className={`rounded-xl p-3 text-xs sm:col-span-2 ${registrationFeedback.type === "error" ? "border border-red-200 bg-red-50 text-red-800" : "border border-emerald-200 bg-emerald-50 text-emerald-800"}`}>
+                {registrationFeedback.text}
+              </p>
+            )}
+            <button className="rounded-xl bg-red-600 px-4 py-2.5 text-xs font-bold text-white sm:col-span-2">Daftarkan koordinator dan posko</button>
+          </form>
+        </section>
+      )}
 
       <div className="grid gap-4 lg:grid-cols-12">
         <section className="rounded-2xl border border-slate-200 bg-white p-4 lg:col-span-8">
