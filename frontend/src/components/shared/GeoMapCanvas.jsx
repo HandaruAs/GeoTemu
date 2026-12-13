@@ -183,6 +183,7 @@ export default function GeoMapCanvas({
   const layersGroupRef = useRef(null);
   const radiusBoundsRef = useRef(null);
   const overviewPositionedRef = useRef(false);
+  const positionedOverviewBoundsRef = useRef(null);
   const basemapLayersRef = useRef([]);
   const fallbackLayerRef = useRef(null);
   const [basemapMode, setBasemapMode] = useState("satellite");
@@ -296,6 +297,7 @@ export default function GeoMapCanvas({
       layersGroupRef.current = null;
       mapInstanceRef.current = null;
       overviewPositionedRef.current = false;
+      positionedOverviewBoundsRef.current = null;
     };
   }, [isWorkspace]);
 
@@ -393,9 +395,10 @@ export default function GeoMapCanvas({
   useEffect(() => {
     const map = mapInstanceRef.current;
     if (isWorkspace && !panelOpen) {
-      if (!overviewPositionedRef.current && overviewBounds?.isValid()) {
+      if (overviewBounds?.isValid() && (!overviewPositionedRef.current || !positionedOverviewBoundsRef.current?.equals(overviewBounds))) {
         map.fitBounds(overviewBounds, { paddingTopLeft: [40, 96], paddingBottomRight: [40, 96], maxZoom: 10, animate: false });
         overviewPositionedRef.current = true;
+        positionedOverviewBoundsRef.current = overviewBounds;
       }
     } else if (panelOpen && overviewPositionedRef.current) {
       const center = volcanoPanel && runoutCenter ? runoutCenter : [latitude, longitude];
