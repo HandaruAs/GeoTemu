@@ -136,9 +136,8 @@ masuk dengan email dan kata sandi di bawah.
 
 | Peran | Email | Kata sandi |
 |---|---|---|
-| Koordinator (Posko demo, Semeru) | `koordinator@geotemu.id` | lihat kolom demonstrasi pada formulir pengumpulan |
-| Relawan | `nency.relawan@geotemu.id` | lihat kolom demonstrasi pada formulir pengumpulan |
-| Relawan | `raka.logistik@geotemu.id` | sama dengan relawan di atas |
+| Koordinator (Posko demo, Semeru) | `koordinator@geotemu.id` | `Geotemu-1e12b989` |
+| Relawan | `nency.relawan@geotemu.id` | `Geotemu-1e9a127c` |
 
 Kata sandi sengaja tidak ditulis di repositori, sesuai ketentuan teknis panitia (tidak boleh ada kata sandi di kode
 sumber dan riwayat repositori). Titik posko demo berada di SMPN 02 Pronojiwo, Lumajang. Status operasional posko itu
@@ -236,4 +235,4 @@ ditinjau, diuji, dan dipasang oleh anggota tim, yang bertanggung jawab atas kebe
 | Yoga Dwi Putra Bagus | Frontend |
 | Nency Elvaretta | Frontend |
 
-Nama tim: **[ISI]**. Asal perguruan tinggi: **[ISI]**.
+Nama tim: Handaru Ga Mau Jadi Ketua. Asal perguruan tinggi: Politeknik Negeri Jember
