@@ -21,6 +21,9 @@ const (
 	coordinatorEmail = "koordinator@geotemu.id"
 	nencyEmail       = "nency.relawan@geotemu.id"
 	rakaEmail        = "raka.logistik@geotemu.id"
+	demoPoskoLat     = -8.2122666
+	demoPoskoLng     = 112.9853235
+	demoPoskoAddress = "SMPN 02 Pronojiwo, Lumajang (titik demo; status posko tidak terverifikasi)"
 )
 
 type existingAccount struct {
@@ -128,6 +131,8 @@ func seedAccounts(db *gorm.DB, coordinatorHash, volunteerHash []byte) error {
 			if err != nil {
 				return err
 			}
+		} else if err := updateDemoPosko(tx, poskoID.PoskoID); err != nil {
+			return err
 		}
 
 		if err := upsertCoordinator(tx, poskoID.PoskoID, coordinatorHash); err != nil {
@@ -167,14 +172,27 @@ func createDemoPosko(tx *gorm.DB) (existingAccount, error) {
 		INSERT INTO poskos (
 			area_id, name, address, phone, lat, lng, operational_status, stock_note, join_token
 		)
-		VALUES (?, 'Posko Uji GeoTemu', 'Lokasi demonstrasi - bukan posko operasional',
-			'080000000000', -8.1077, 112.9223, 'closed', 'Data khusus pengujian', ?)
+		VALUES (?, 'Posko Uji GeoTemu', ?, '080000000000', ?, ?, 'closed', 'Data khusus pengujian', ?)
 		RETURNING id
-	`, area.ID, joinToken).Scan(&posko).Error
+	`, area.ID, demoPoskoAddress, demoPoskoLat, demoPoskoLng, joinToken).Scan(&posko).Error
 	if err != nil {
 		return existingAccount{}, fmt.Errorf("create closed demo posko: %w", err)
 	}
 	return existingAccount{PoskoID: posko.ID}, nil
+}
+
+func updateDemoPosko(tx *gorm.DB, poskoID int64) error {
+	result := tx.Exec(`
+		UPDATE poskos SET address = ?, lat = ?, lng = ?, operational_status = 'closed'
+		WHERE id = ?
+	`, demoPoskoAddress, demoPoskoLat, demoPoskoLng, poskoID)
+	if result.Error != nil {
+		return fmt.Errorf("update demo posko location: %w", result.Error)
+	}
+	if result.RowsAffected != 1 {
+		return fmt.Errorf("update demo posko location: expected 1 row, updated %d", result.RowsAffected)
+	}
+	return nil
 }
 
 func upsertCoordinator(tx *gorm.DB, poskoID int64, passwordHash []byte) error {

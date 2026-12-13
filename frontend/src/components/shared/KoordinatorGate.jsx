@@ -280,7 +280,7 @@ export default function KoordinatorGate({
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="font-extrabold text-slate-900">Peta Operasi Koordinator</h3>
-              <p className="text-xs text-slate-500">Klik peta untuk memilih titik, lalu tandai sasaran atau tambah titik jalur.</p>
+              <p className="text-xs text-slate-500">Sasaran adalah satu lokasi. Jalur adalah garis yang dibuat dari minimal dua titik peta.</p>
             </div>
             <div className="flex gap-2">
               <button
@@ -315,29 +315,80 @@ export default function KoordinatorGate({
               </button>
             </div>
           </div>
-          <div className="mb-3 grid gap-2 sm:grid-cols-2">
-            <input
-              value={targetName}
-              onChange={(event) => setTargetName(event.target.value)}
-              placeholder="Nama titik sasaran"
-              className="rounded-lg border p-2 text-sm"
-            />
-            <button
-              type="button"
-              disabled={!targetCoords || !targetName.trim()}
-              onClick={async () => {
-                const saved = await onSaveTarget?.({
-                  name: targetName.trim(),
-                  notes: "",
-                  lat: targetCoords.lat,
-                  lng: targetCoords.lng,
-                });
-                if (saved) setTargetName("");
-              }}
-              className="rounded-lg border border-violet-300 bg-violet-50 px-3 py-2 text-xs font-bold text-violet-900 disabled:opacity-50"
-            >
-              Simpan sasaran ke backend
-            </button>
+          <div className="mb-3 grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:grid-cols-2">
+            <div className="space-y-2">
+              <h4 className="text-xs font-bold text-slate-700">Titik sasaran</h4>
+              <p className="text-xs text-slate-500">Pilih satu titik di peta, lalu klik “Tandai Sasaran”. Isi nama lokasi dan simpan.</p>
+              <input
+                value={targetName}
+                onChange={(event) => setTargetName(event.target.value)}
+                placeholder="Contoh: Lokasi distribusi bantuan"
+                className="w-full rounded-lg border bg-white p-2 text-sm"
+              />
+              <button
+                type="button"
+                disabled={!targetCoords || !targetName.trim()}
+                onClick={async () => {
+                  const saved = await onSaveTarget?.({
+                    name: targetName.trim(),
+                    notes: "",
+                    lat: targetCoords.lat,
+                    lng: targetCoords.lng,
+                  });
+                  if (saved) setTargetName("");
+                }}
+                className="w-full rounded-lg border border-violet-300 bg-violet-50 px-3 py-2 text-xs font-bold text-violet-900 disabled:opacity-50"
+              >
+                Simpan lokasi sasaran
+              </button>
+            </div>
+            <div className="space-y-2 border-t border-slate-200 pt-3 sm:border-l sm:border-t-0 sm:pl-3 sm:pt-0">
+              <div className="flex items-center justify-between gap-2">
+                <h4 className="text-xs font-bold text-slate-700">Jalur akses (minimal 2 titik)</h4>
+                <span className="text-xs text-slate-500" aria-live="polite">
+                  {routeCoords.length} titik dipilih
+                </span>
+              </div>
+              <p className="text-xs text-slate-500">Pilih titik di peta, lalu klik “Tambah Titik Jalur”. Ulangi untuk tiap belokan, lalu beri nama dan simpan.</p>
+              <input
+                value={routeDraft.name}
+                onChange={(event) => setRouteDraft({ ...routeDraft, name: event.target.value })}
+                placeholder="Contoh: Jalur utama ke posko"
+                className="w-full rounded-lg border bg-white p-2 text-sm"
+              />
+              <div className="grid gap-2 sm:grid-cols-[auto_1fr]">
+                <select
+                  value={routeDraft.kind}
+                  onChange={(event) => setRouteDraft({ ...routeDraft, kind: event.target.value })}
+                  className="rounded-lg border bg-white p-2 text-sm"
+                >
+                  <option value="main">Jalur utama</option>
+                  <option value="alternative">Jalur alternatif</option>
+                </select>
+                <button
+                  type="button"
+                  disabled={routeCoords.length < 2 || !routeDraft.name.trim()}
+                  onClick={async () => {
+                    const saved = await onSaveRoute?.({
+                      name: routeDraft.name.trim(),
+                      kind: routeDraft.kind,
+                      description: "",
+                      geometry: {
+                        type: "LineString",
+                        coordinates: routeCoords.map(([lat, lng]) => [lng, lat]),
+                      },
+                    });
+                    if (saved) {
+                      setRouteDraft({ name: "", kind: "main" });
+                      setRouteCoords([]);
+                    }
+                  }}
+                  className="rounded-lg bg-blue-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50"
+                >
+                  Simpan jalur akses
+                </button>
+              </div>
+            </div>
           </div>
           <RouteRecommendation
             area={selectedArea}
@@ -353,45 +404,7 @@ export default function KoordinatorGate({
               allowPick: true,
               heightClass: "h-[430px] lg:h-[500px]",
             })}
-          <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_auto_auto]">
-            <input
-              value={routeDraft.name}
-              onChange={(event) => setRouteDraft({ ...routeDraft, name: event.target.value })}
-              placeholder="Nama jalur yang ditandai"
-              className="rounded-lg border p-2 text-sm"
-            />
-            <select
-              value={routeDraft.kind}
-              onChange={(event) => setRouteDraft({ ...routeDraft, kind: event.target.value })}
-              className="rounded-lg border p-2 text-sm"
-            >
-              <option value="main">Jalur utama</option>
-              <option value="alternative">Jalur alternatif</option>
-            </select>
-            <button
-              type="button"
-              disabled={routeCoords.length < 2 || !routeDraft.name.trim()}
-              onClick={async () => {
-                const saved = await onSaveRoute?.({
-                  name: routeDraft.name.trim(),
-                  kind: routeDraft.kind,
-                  description: "",
-                  geometry: {
-                    type: "LineString",
-                    coordinates: routeCoords.map(([lat, lng]) => [lng, lat]),
-                  },
-                });
-                if (saved) {
-                  setRouteDraft({ name: "", kind: "main" });
-                  setRouteCoords([]);
-                }
-              }}
-              className="rounded-lg bg-blue-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50"
-            >
-              Simpan jalur ke backend
-            </button>
-          </div>
-          <div className="mt-2 text-xs text-slate-500">
+          <div className="mt-3 text-xs text-slate-500">
             Jalur tersimpan: {accessRoutes.length} · Titik sasaran tersimpan: {targetLocations.length}
           </div>
         </section>
