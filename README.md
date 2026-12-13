@@ -13,7 +13,6 @@ Karya untuk MAGMA API Hackathon 2026 (PVMBG, Badan Geologi, Kementerian ESDM).
 |---|---|
 | Aplikasi yang berjalan (demo) | <https://geotemu.my.id> |
 | Kode sumber | <https://github.com/HandaruAs/GeoTemu> |
-| Video demonstrasi | **[ISI: tautan video publik]** |
 | Akun demo | bagian [Akun demo](#akun-demo) di bawah |
 
 Peran **Masyarakat** tidak perlu login: buka tautan demo, pilih area (Raung atau Semeru). Untuk melihat peran Koordinator
@@ -232,8 +231,9 @@ ditinjau, diuji, dan dipasang oleh anggota tim, yang bertanggung jawab atas kebe
 
 | Nama | Peran |
 |---|---|
-| **[ISI]** | Backend |
-| **[ISI]** | Frontend |
-| **[ISI]** | – |
+| Handaru Ario Seto | Backend |
+| Krisna Panca Dewa | Backend |
+| Yoga Dwi Putra Bagus | Frontend |
+| Nency Elvaretta | Frontend |
 
 Nama tim: **[ISI]**. Asal perguruan tinggi: **[ISI]**.
