@@ -89,7 +89,7 @@ export default function HeaderBar({
     }
   }
 
-  function openCoordinatorRegistration() {
+  function openCoordinatorDashboard() {
     setLoginOpen(false);
     setRole("koordinator");
   }
@@ -186,7 +186,7 @@ export default function HeaderBar({
             </form>
             <div className="geotemu-login-footer">
               <span>Dashboard otomatis sesuai role akun. Pendaftaran relawan melalui tautan/QR posko.</span>
-              <button type="button" onClick={openCoordinatorRegistration}>Daftarkan koordinator &amp; posko</button>
+              <button type="button" onClick={openCoordinatorDashboard}>Masuk koordinator</button>
             </div>
           </section>
         </div>,
